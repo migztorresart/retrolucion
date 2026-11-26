@@ -269,6 +269,9 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 .grows{display:flex;flex-direction:column;gap:6px}
 .grow{display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.35}
 .gicon{width:60px;height:40px;flex:none;image-rendering:pixelated;background:#1e2a44;border-radius:6px}
+
+/* the bottom bar stays above the pause screen, so Music, Español and Full screen can be clicked while paused */
+#bar{z-index:11}
 </style>
 </head>
 <body>

@@ -886,21 +886,21 @@ function bindInput() {
   $('notice').addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
   $('talk').addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
   document.querySelectorAll('.lang').forEach(b => {
-    b.addEventListener('click', e => { e.stopPropagation(); setLang(lang === 'en' ? 'es' : 'en'); });
+    b.addEventListener('click', e => { e.stopPropagation(); b.blur(); setLang(lang === 'en' ? 'es' : 'en'); });
     b.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
   });
   document.addEventListener('mouseup', () => { if (!isTouch) firing = false; });
   let lockHinted = false;   // the first time the mouse is captured, say what happened to the pointer
   document.addEventListener('pointerlockchange', () => { $('pause').hidden = !paused(); if (!locked()) firing = false; else if (!lockHinted) { lockHinted = true; toast(ui('lockHint')); } });
-  $('pause').addEventListener('click', () => view.requestPointerLock());
+  $('pause').addEventListener('click', () => { const p = view.requestPointerLock(); if (p && p.catch) p.catch(() => {}); });
   document.querySelectorAll('.full').forEach(b => {
-    b.addEventListener('click', e => { e.stopPropagation(); toggleFull(); });
+    b.addEventListener('click', e => { e.stopPropagation(); b.blur(); toggleFull(); });
     b.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
   });
-  ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { fullLabel(); resize(); }));
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { fullLabel(); resize(); if (state === 'play') setTimeout(relock, 120); }));
   fullLabel();
   document.querySelectorAll('.mute').forEach(b => {
-    b.addEventListener('click', e => { e.stopPropagation(); audio(); toggleMusic(); });
+    b.addEventListener('click', e => { e.stopPropagation(); b.blur(); audio(); toggleMusic(); });
     b.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
   });
 
@@ -1894,7 +1894,7 @@ function startPlay() {
   const afterPrologue = () => {
     Save.data.guides = Save.data.guides || {};
     if (!Save.data.guides[S.id]) { Save.data.guides[S.id] = true; Save.store(); openGuide(); return; }
-    if (canLock) $('view').requestPointerLock();
+    if (canLock) { const p = $('view').requestPointerLock(); if (p && p.catch) p.catch(() => {}); }
   };
   if (S.prologue) {
     const P = S.prologue, im = P.image ? new Image() : null;
