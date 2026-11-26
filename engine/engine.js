@@ -99,7 +99,7 @@ const UI = {
   ctrlTouch: { en: 'Left thumb moves, right thumb aims, Fire shoots.', es: 'El pulgar izquierdo te mueve, el derecho apunta y Disparar dispara.' },
   ctrlDesk: { en: 'WASD moves, mouse aims, click acts, E talks, Q swaps weapons, M opens the map, H opens the guide.', es: 'WASD para moverte, el ratón para apuntar, clic para actuar, E para hablar, Q cambia de arma, M abre el mapa, H abre la guía.' },
   paused: { en: 'Paused. Click to resume.', es: 'Pausa. Haz clic para seguir.' },
-  tapBegin: { en: 'Tap to begin', es: 'Toca para comenzar' }, tapContinue: { en: 'Tap to continue', es: 'Toca para continuar' },
+  tapBegin: { en: 'Tap to begin', es: 'Toca para comenzar' }, begin: { en: 'Begin ▶', es: 'Comenzar ▶' }, cont: { en: 'Continue ▶', es: 'Continuar ▶' }, tapContinue: { en: 'Tap to continue', es: 'Toca para continuar' },
   stDone: { en: 'Completed', es: 'Completado' }, stOpen: { en: 'Play', es: 'Jugar' },
   stLocked: { en: 'Locked', es: 'Bloqueado' }, stFinale: { en: '🔒 Finish every chapter · {n}/{m}', es: '🔒 Termina todos los capítulos · {n}/{m}' },
   finaleNext: { en: 'Borikén Libre opens when every chapter is done: {n} of {m} so far.', es: 'Borikén Libre se abre cuando termines todos los capítulos: llevas {n} de {m}.' }, stDev: { en: 'In development', es: 'En desarrollo' }, stView: { en: 'View', es: 'Ver' },
@@ -730,14 +730,16 @@ function showError(msg) {
 addEventListener('error', e => showError(`${e.message} @ ${(e.filename || '').split('/').pop()}:${e.lineno || ''}`));
 // run one step of starting a chapter; if it fails, report it and keep going, so the chapter still starts
 function safe(fn, label) { try { fn(); } catch (err) { showError(`${label}: ${err && err.message}`); } }
-function onAnyTap(fn, delay = 350) {
+// pointer, touch, mouse and key events: iPhone Safari doesn't always deliver one kind for a tap on plain text
+const TAP_EVENTS = ['pointerdown', 'touchend', 'mousedown', 'click', 'keydown'];
+function onAnyTap(fn, delay = 450) {
   let done = false;
   const h = e => {
     if (done || (e.target && e.target.closest && e.target.closest('.lang,.mute,.full,.skipLink,#portraitPick'))) return;
-    done = true; removeEventListener('pointerdown', h); removeEventListener('keydown', h); fn();
+    done = true; TAP_EVENTS.forEach(ev => removeEventListener(ev, h, true)); fn();
   };
-  setTimeout(() => { if (!done) { addEventListener('pointerdown', h); addEventListener('keydown', h); } }, delay);
-  return () => { done = true; removeEventListener('pointerdown', h); removeEventListener('keydown', h); };
+  setTimeout(() => { if (!done) TAP_EVENTS.forEach(ev => addEventListener(ev, h, true)); }, delay);
+  return () => { done = true; TAP_EVENTS.forEach(ev => removeEventListener(ev, h, true)); };
 }
 // a message that stays on screen until the player closes it (or a new one replaces it)
 function notice(msg) {
@@ -1205,8 +1207,8 @@ function showCard(C) {
   if (C.draw) C.draw(g, c.width, c.height);
   $('cardTitle').textContent = t(C.title) || ''; $('cardSub').textContent = t(C.sub) || ''; $('cardText').textContent = t(C.text) || '';
   $('cardHint').textContent = ui('tapContinue'); el.hidden = false; cardDone = C.onClose || null;
-  const close = () => { removeEventListener('pointerdown', close, true); removeEventListener('keydown', close, true); el.hidden = true; if (state === 'card') state = cardPrev || 'play'; cardPrev = null; const f = cardDone; cardDone = null; if (f) f(); relock(); };
-  setTimeout(() => { addEventListener('pointerdown', close, true); addEventListener('keydown', close, true); }, 450);
+  const close = () => { TAP_EVENTS.forEach(ev => removeEventListener(ev, close, true)); el.hidden = true; if (state === 'card') state = cardPrev || 'play'; cardPrev = null; const f = cardDone; cardDone = null; if (f) f(); relock(); };
+  setTimeout(() => { TAP_EVENTS.forEach(ev => addEventListener(ev, close, true)); }, 450);
 }
 let guidePrev = null;
 function openGuide() {
@@ -1883,11 +1885,13 @@ function showIntro(I = S.intro, onDone = startPlay) {
   const pick = $('portraitPick').querySelector('input');
   pick.onchange = () => { const f = pick.files[0]; if (!f) return; const im = new Image(); im.onload = () => { img = im; render(); }; im.src = URL.createObjectURL(f); };
   const go = e => {
-    if (!ready || done || (e.target && e.target.closest && e.target.closest('#portraitPick'))) return;
-    done = true; removeEventListener('pointerdown', go); removeEventListener('keydown', go);
+    if ((!ready && !e.force) || done || (e.target && e.target.closest && e.target.closest('#portraitPick'))) return;
+    done = true; TAP_EVENTS.forEach(ev => removeEventListener(ev, go, true)); btn.hidden = true;
     onDone();
   };
-  setTimeout(() => { addEventListener('pointerdown', go); addEventListener('keydown', go); }, 300);
+  setTimeout(() => { TAP_EVENTS.forEach(ev => addEventListener(ev, go, true)); }, 300);
+  const btn = $('introGo'); btn.textContent = ui(onDone === startPlay ? 'begin' : 'cont'); btn.hidden = false;
+  btn.onclick = e => { e.stopPropagation(); go({ target: null, force: true }); };
 }
 function showBriefing() {
   if (!S.briefing) { startPlay(); return; }
@@ -1895,9 +1899,11 @@ function showBriefing() {
   panel((add, p) => {
     p.appendChild(pixelText(ui('mission'), '#f3e7c9', '#c8372d'));
     add('p', 'brief', t(S.briefing));
+    const b = add('button', 'go', ui('begin')); b.type = 'button';
+    b.addEventListener('click', e => { e.stopPropagation(); if (state === 'briefing') { stopTap(); startPlay(); } });
     add('p', 'note', ui('tapBegin'));
   });
-  onAnyTap(() => { if (state === 'briefing') startPlay(); });
+  const stopTap = onAnyTap(() => { if (state === 'briefing') startPlay(); });
 }
 function startPlay() {
   if (S.interlude) { audio(); Save.complete(S.id); showStill(); return; }
@@ -1937,7 +1943,7 @@ function showStill() {
   let done = false;
   const go = () => {
     if (done) return; done = true;
-    removeEventListener('pointerdown', go); removeEventListener('keydown', go);
+    TAP_EVENTS.forEach(ev => removeEventListener(ev, go, true));
     showHistory();
   };
   const slides = (V.slides || []).filter(sl => sl && sl.src);
@@ -1947,16 +1953,16 @@ function showStill() {
     const ctx = c.getContext('2d');
     const next = () => {
       clearTimeout(timer); i++;
-      if (i >= slides.length) { removeEventListener('pointerdown', next); removeEventListener('keydown', next); go(); return; }
+      if (i >= slides.length) { TAP_EVENTS.forEach(ev => removeEventListener(ev, next, true)); go(); return; }
       const sl = slides[i], img = new Image();
       img.onload = () => { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height); const k = Math.max(c.width / img.width, c.height / img.height), w = img.width * k, h = img.height * k; ctx.drawImage(img, (c.width - w) / 2, (c.height - h) / 2, w, h); };
       img.src = sl.src; $('stillCap').textContent = sl.caption ? t(sl.caption) : '';
       timer = setTimeout(next, sl.seconds ? sl.seconds * 1000 : 5000);
     };
-    setTimeout(() => { if (done) return; hint.style.opacity = .75; addEventListener('pointerdown', next); addEventListener('keydown', next); timer = setTimeout(next, 6000); }, 1500);
+    setTimeout(() => { if (done) return; hint.style.opacity = .75; TAP_EVENTS.forEach(ev => addEventListener(ev, next, true)); timer = setTimeout(next, 6000); }, 1500);
     return;
   }
-  setTimeout(() => { if (done) return; hint.style.opacity = .75; addEventListener('pointerdown', go); addEventListener('keydown', go); }, 1500);
+  setTimeout(() => { if (done) return; hint.style.opacity = .75; TAP_EVENTS.forEach(ev => addEventListener(ev, go, true)); }, 1500);
   setTimeout(go, 8000);
 }
 function panel(build) {
@@ -1972,7 +1978,7 @@ function showSlideshow(list, onEnd) {
   state = 'still'; only('still'); refreshScreen = null;
   const c = $('stillArt'), ctx = c.getContext('2d'), hint = $('stillHint');
   let i = -1, timer = null, over = false;
-  const finish = () => { if (over) return; over = true; clearTimeout(timer); removeEventListener('pointerdown', next); removeEventListener('keydown', next); onEnd(); };
+  const finish = () => { if (over) return; over = true; clearTimeout(timer); TAP_EVENTS.forEach(ev => removeEventListener(ev, next, true)); onEnd(); };
   function next() {
     clearTimeout(timer); i++;
     if (i >= list.length) return finish();
@@ -1988,7 +1994,7 @@ function showSlideshow(list, onEnd) {
     timer = setTimeout(next, (sl.seconds || 4.5) * 1000);
   }
   hint.style.opacity = .75;
-  setTimeout(() => { if (over) return; addEventListener('pointerdown', next); addEventListener('keydown', next); }, 400);
+  setTimeout(() => { if (over) return; TAP_EVENTS.forEach(ev => addEventListener(ev, next, true)); }, 400);
   next();
 }
 // The closing credits: they scroll up, then stop on the black-and-white flag. A tap skips ahead; at the end a tap returns.
@@ -2017,10 +2023,10 @@ function showCredits(C, onEnd) {
   roll.addEventListener('animationend', done, { once: true });
   const tap = () => {
     if (!finished) { done(); return; }
-    removeEventListener('pointerdown', tap); removeEventListener('keydown', tap);
+    TAP_EVENTS.forEach(ev => removeEventListener(ev, tap, true));
     el.hidden = true; roll.classList.remove('rest'); onEnd();
   };
-  setTimeout(() => { addEventListener('pointerdown', tap); addEventListener('keydown', tap); }, 800);
+  setTimeout(() => { TAP_EVENTS.forEach(ev => addEventListener(ev, tap, true)); }, 800);
 }
 function showHistory() {
   state = 'won'; refreshScreen = showHistory;
@@ -2141,8 +2147,8 @@ function boot(opts = {}) {
   $('archBtn').addEventListener('click', showArchive);
   $('archBack').addEventListener('click', showChapters);
   applyText();
-  const first = () => { if (state === 'title' || state === 'chapters') playMusic(S0.titleMusic); removeEventListener('pointerdown', first); removeEventListener('keydown', first); };
-  addEventListener('pointerdown', first); addEventListener('keydown', first);
+  const first = () => { if (state === 'title' || state === 'chapters') playMusic(S0.titleMusic); TAP_EVENTS.forEach(ev => removeEventListener(ev, first, true)); };
+  TAP_EVENTS.forEach(ev => addEventListener(ev, first, true));
   showTitle();
   requestAnimationFrame(frame);
 }
