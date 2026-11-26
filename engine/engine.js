@@ -718,6 +718,18 @@ function los(x0, z0, x1, z1) {
   return true;
 }
 // run fn on the next tap, click, or key press anywhere (after a short delay so the tap that opened a screen doesn't count)
+// When something fails, a small box says what, so a player can screenshot it. Shown once per page load.
+let errShown = false;
+function showError(msg) {
+  if (errShown) return; errShown = true;
+  const b = document.createElement('div'); b.id = 'errBox';
+  b.style.cssText = 'position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:99;background:#5a1414;color:#f3efe4;border:2px solid #f3efe4;padding:8px 10px;font:12px "Courier New",monospace;white-space:pre-wrap';
+  b.textContent = (lang === 'es' ? 'Algo falló (toca para cerrar):\n' : 'Something went wrong (tap to close):\n') + msg;
+  b.addEventListener('click', () => b.remove()); document.body.appendChild(b);
+}
+addEventListener('error', e => showError(`${e.message} @ ${(e.filename || '').split('/').pop()}:${e.lineno || ''}`));
+// run one step of starting a chapter; if it fails, report it and keep going, so the chapter still starts
+function safe(fn, label) { try { fn(); } catch (err) { showError(`${label}: ${err && err.message}`); } }
 function onAnyTap(fn, delay = 350) {
   let done = false;
   const h = e => {
@@ -1889,12 +1901,12 @@ function showBriefing() {
 }
 function startPlay() {
   if (S.interlude) { audio(); Save.complete(S.id); showStill(); return; }
-  audio(); only(null); state = 'play'; setPlayUI(true); refreshScreen = renderDialog; renderTalkButton();
-  playMusic(S.music.play);
+  safe(audio, 'audio'); only(null); state = 'play'; safe(() => setPlayUI(true), 'controls'); refreshScreen = renderDialog; safe(renderTalkButton, 'talk button');
+  safe(() => playMusic(S.music.play), 'music');
   // the first time a chapter is played, the guide opens by itself; a chapter's prologue card comes first
   const afterPrologue = () => {
     Save.data.guides = Save.data.guides || {};
-    if (!Save.data.guides[S.id]) { Save.data.guides[S.id] = true; Save.store(); openGuide(); return; }
+    if (!Save.data.guides[S.id]) { Save.data.guides[S.id] = true; Save.store(); safe(openGuide, 'guide'); return; }
     if (canLock) { const p = $('view').requestPointerLock(); if (p && p.catch) p.catch(() => {}); }
   };
   if (S.prologue) {
