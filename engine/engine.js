@@ -86,6 +86,7 @@ const UI = {
   map_you: { en: 'you', es: 'tú' }, map_done: { en: 'done', es: 'hecho' }, map_goal: { en: 'goal', es: 'meta' }, map_pick: { en: 'pick up', es: 'recoger' }, map_drop: { en: 'drop off', es: 'entregar' },
   map_work: { en: 'work here', es: 'trabajar' }, map_people: { en: 'people', es: 'gente' }, map_photo: { en: 'photo', es: 'foto' }, mapBack: { en: 'Back to the game (M)', es: 'Volver al juego (M)' },
   fullOn: { en: 'Full screen', es: 'Pantalla completa' }, fullOff: { en: 'Exit full screen', es: 'Salir de pantalla completa' },
+  lockHint: { en: 'Your mouse now turns your view. Press Esc to get your pointer back.', es: 'Ahora el ratón mueve tu vista. Oprime Esc para recuperar el puntero.' },
   play: { en: 'Play', es: 'Jugar' }, newGame: { en: 'New game', es: 'Juego nuevo' }, loadGame: { en: 'Load saved game', es: 'Cargar juego guardado' }, continue: { en: 'Continue', es: 'Continuar' },
   chapters: { en: 'Chapters', es: 'Capítulos' }, back: { en: 'Back', es: 'Volver' }, archive: { en: 'Archive', es: 'Archivo' },
   chapHead: { en: 'CHAPTERS', es: 'CAPÍTULOS' }, archHead: { en: 'ARCHIVE', es: 'ARCHIVO' },
@@ -96,7 +97,7 @@ const UI = {
   fire: { en: 'Fire', es: 'Disparar' },
   joyHint: { en: 'Left thumb: move. Right thumb: aim.', es: 'Pulgar izquierdo: moverte. Pulgar derecho: apuntar.' },
   ctrlTouch: { en: 'Left thumb moves, right thumb aims, Fire shoots.', es: 'El pulgar izquierdo te mueve, el derecho apunta y Disparar dispara.' },
-  ctrlDesk: { en: 'WASD moves, mouse aims, click attacks, Q swaps weapons, E talks. M toggles music.', es: 'WASD para moverte, el ratón para apuntar, clic para atacar, Q cambia de arma, E para hablar. M apaga o prende la música.' },
+  ctrlDesk: { en: 'WASD moves, mouse aims, click acts, E talks, Q swaps weapons, M opens the map, H opens the guide.', es: 'WASD para moverte, el ratón para apuntar, clic para actuar, E para hablar, Q cambia de arma, M abre el mapa, H abre la guía.' },
   paused: { en: 'Paused. Click to resume.', es: 'Pausa. Haz clic para seguir.' },
   tapBegin: { en: 'Tap to begin', es: 'Toca para comenzar' }, tapContinue: { en: 'Tap to continue', es: 'Toca para continuar' },
   stDone: { en: 'Completed', es: 'Completado' }, stOpen: { en: 'Play', es: 'Jugar' },
@@ -860,7 +861,6 @@ function bindInput() {
   const view = $('view');
   canLock = !isTouch && 'requestPointerLock' in view;
   addEventListener('keydown', e => {
-    if (e.code === 'KeyM') toggleMusic();
     if (e.code === 'Enter' && !$('notice').hidden && state === 'play') { closeNotice(); return; }
     if (state === 'talk') { if (['KeyE', 'Space', 'Enter'].includes(e.code)) { e.preventDefault(); if (!e.repeat) advanceDialog(); } return; }
     keys[e.code] = true;
@@ -890,7 +890,8 @@ function bindInput() {
     b.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
   });
   document.addEventListener('mouseup', () => { if (!isTouch) firing = false; });
-  document.addEventListener('pointerlockchange', () => { $('pause').hidden = !paused(); if (!locked()) firing = false; });
+  let lockHinted = false;   // the first time the mouse is captured, say what happened to the pointer
+  document.addEventListener('pointerlockchange', () => { $('pause').hidden = !paused(); if (!locked()) firing = false; else if (!lockHinted) { lockHinted = true; toast(ui('lockHint')); } });
   $('pause').addEventListener('click', () => view.requestPointerLock());
   document.querySelectorAll('.full').forEach(b => {
     b.addEventListener('click', e => { e.stopPropagation(); toggleFull(); });
@@ -1097,7 +1098,7 @@ function openMap() {
   $('mapClose').textContent = ui('mapBack');
   el.hidden = false;
 }
-function closeMap() { if (state !== 'map') return; $('mapView').hidden = true; state = mapPrev || 'play'; mapPrev = null; }
+function closeMap() { if (state !== 'map') return; $('mapView').hidden = true; state = mapPrev || 'play'; mapPrev = null; relock(); }
 // ---- How to play: a "how" line under every task, and a guide for each chapter ----
 // Everything is built from what kind of task it is, so it fits every chapter. A task can add its own with how: { en, es }.
 const keyE = () => isTouch ? (lang === 'es' ? 'el botón que aparece' : 'the button that appears') : 'E';
@@ -1192,7 +1193,7 @@ function showCard(C) {
   if (C.draw) C.draw(g, c.width, c.height);
   $('cardTitle').textContent = t(C.title) || ''; $('cardSub').textContent = t(C.sub) || ''; $('cardText').textContent = t(C.text) || '';
   $('cardHint').textContent = ui('tapContinue'); el.hidden = false; cardDone = C.onClose || null;
-  const close = () => { removeEventListener('pointerdown', close, true); removeEventListener('keydown', close, true); el.hidden = true; if (state === 'card') state = cardPrev || 'play'; cardPrev = null; const f = cardDone; cardDone = null; if (f) f(); };
+  const close = () => { removeEventListener('pointerdown', close, true); removeEventListener('keydown', close, true); el.hidden = true; if (state === 'card') state = cardPrev || 'play'; cardPrev = null; const f = cardDone; cardDone = null; if (f) f(); relock(); };
   setTimeout(() => { addEventListener('pointerdown', close, true); addEventListener('keydown', close, true); }, 450);
 }
 let guidePrev = null;
@@ -1215,7 +1216,8 @@ function openGuide() {
   const b = document.createElement('button'); b.className = 'go'; b.textContent = es ? '¡A jugar!' : 'Let\'s play!'; b.addEventListener('click', e => { e.stopPropagation(); closeGuide(); }); box.appendChild(b);
   el.hidden = false; el.scrollTop = 0;
 }
-function closeGuide() { $('guide').hidden = true; if (state === 'guide') state = guidePrev || 'play'; guidePrev = null; }
+function relock() { if (canLock && state === 'play' && !locked()) { const p = $('view').requestPointerLock(); if (p && p.catch) p.catch(() => {}); } }
+function closeGuide() { $('guide').hidden = true; if (state === 'guide') state = guidePrev || 'play'; guidePrev = null; relock(); }
 function showHint() { if (state !== 'play') return; notice((lang === 'es' ? 'PISTA: ' : 'HINT: ') + hintText()); }
 function actLabel() { const A = S.action; if (!A) return ''; const l = typeof A.label === 'function' ? A.label(api) : A.label; return t(l); }
 function actSound(kind) {
@@ -2078,6 +2080,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (!scene) return;
+  { const pz = paused(); if ($('pause').hidden === pz) $('pause').hidden = !pz; }   // paused for any reason: always show "click to play"
   if (state === 'play' && !paused()) update(dt);
   camera.position.set(player.x, EYE + (moving && state === 'play' ? Math.sin(bobT * 2) * .015 : 0), player.z);
   camera.rotation.set(0, player.yaw, 0);
@@ -2137,6 +2140,6 @@ return {
   prelude: p => { PRE = p; },
   stage: (id, factory) => { stages[id] = factory; },
   music: { song, bars, add: o => Object.assign(SONGS, o) },
-  debug: { go: (x, z) => { player.x = x; player.z = z; }, get weapon() { return [curW().id, player.ammo]; }, get alarms() { return [alarmCount, !!AC]; }, next: () => advanceObjective(), get foes() { return enemies.filter(e => !e.dead).map(e => [e.type, +e.x.toFixed(1), +e.z.toFixed(1), e.hp]); }, nostealth: () => { stealthOn = false; }, downTag: tag => enemies.filter(e => e.tag === tag && !e.dead).forEach(e => { e.dead = true; e.sprite.material.map = SPR[e.type].down; kills++; }), heal: () => { player.hp = 100; }, yaw: a => { player.yaw = a; }, get pos() { return [player.x, player.z, objIndex, noticed]; }, get piles() { return [piles.length, swept, pileP, (curObj() || {}).type, piles.map(p => p.p)]; }, get cam() { const f = inFrame(); return [photos, (curObj() || {}).id, f && f.id, (S.photoTargets || []).map(p => p.id + (p.taken ? "*" : "")), (S.photoTargets || []).filter(p => p.air).map(p => [p.x, p.z])]; }, get fleet() { return { stopped, landed, placed, carry, vessels: vessels.map(v => v.state + (v.cfg.noCatch ? '*' : '')).join(','), spots: spots.map(p => (p.placed ? 'P' : '-') + (p.used ? 'u' : '')).join(' ') }; }, win: () => state === 'play' && end('won'), lose: () => state === 'play' && end('dead'), get state() { return state; } }
+  debug: { go: (x, z) => { player.x = x; player.z = z; }, get probe() { return { keyW: !!keys.KeyW, paused: paused(), canLock, state, elapsed: +elapsed.toFixed(2) }; }, get weapon() { return [curW().id, player.ammo]; }, get alarms() { return [alarmCount, !!AC]; }, next: () => advanceObjective(), get foes() { return enemies.filter(e => !e.dead).map(e => [e.type, +e.x.toFixed(1), +e.z.toFixed(1), e.hp]); }, nostealth: () => { stealthOn = false; }, downTag: tag => enemies.filter(e => e.tag === tag && !e.dead).forEach(e => { e.dead = true; e.sprite.material.map = SPR[e.type].down; kills++; }), heal: () => { player.hp = 100; }, yaw: a => { player.yaw = a; }, get pos() { return [player.x, player.z, objIndex, noticed]; }, get piles() { return [piles.length, swept, pileP, (curObj() || {}).type, piles.map(p => p.p)]; }, get cam() { const f = inFrame(); return [photos, (curObj() || {}).id, f && f.id, (S.photoTargets || []).map(p => p.id + (p.taken ? "*" : "")), (S.photoTargets || []).filter(p => p.air).map(p => [p.x, p.z])]; }, get fleet() { return { stopped, landed, placed, carry, vessels: vessels.map(v => v.state + (v.cfg.noCatch ? '*' : '')).join(','), spots: spots.map(p => (p.placed ? 'P' : '-') + (p.used ? 'u' : '')).join(' ') }; }, win: () => state === 'play' && end('won'), lose: () => state === 'play' && end('dead'), get state() { return state; } }
 };
 })();
