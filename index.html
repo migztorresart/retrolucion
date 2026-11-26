@@ -272,6 +272,11 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 
 /* the bottom bar stays above the pause screen, so Music, Español and Full screen can be clicked while paused */
 #bar{z-index:11}
+
+/* the guide's way out is always on screen: a button at the top, and "Let's play!" pinned to the bottom while the guide scrolls */
+.gtop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.gquick{font-size:13px;padding:6px 12px}
+#guideBox > .go:last-child{position:sticky;bottom:calc(10px + env(safe-area-inset-bottom));z-index:2;box-shadow:0 -10px 18px rgba(13,21,38,.9), 5px 5px 0 var(--red)}
 </style>
 </head>
 <body>

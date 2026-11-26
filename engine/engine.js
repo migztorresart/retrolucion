@@ -1203,7 +1203,8 @@ function openGuide() {
   else guidePrev = null;
   const es = lang === 'es', el = $('guide'), box = $('guideBox'); box.innerHTML = '';
   const add = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = txt; box.appendChild(e); return e; };
-  add('div', 'gtitle', es ? 'CÓMO JUGAR' : 'HOW TO PLAY');
+  { const top = document.createElement('div'); top.className = 'gtop'; const tt = document.createElement('div'); tt.className = 'gtitle'; tt.textContent = es ? 'CÓMO JUGAR' : 'HOW TO PLAY'; top.appendChild(tt);
+    const qb = document.createElement('button'); qb.className = 'go gquick'; qb.type = 'button'; qb.textContent = es ? '¡A jugar! ▶' : 'Let\'s play ▶'; qb.addEventListener('click', e => { e.stopPropagation(); closeGuide(); }); top.appendChild(qb); box.appendChild(top); }
   const o = curObj();
   if (o && guidePrev) { add('div', 'ghead', es ? 'Ahora mismo' : 'Right now'); add('p', 'gnow', `${t(o.text)}: ${howFor(o, true)}`); }
   add('div', 'ghead', es ? 'En este capítulo, paso a paso' : 'This chapter, step by step');
