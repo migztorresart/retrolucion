@@ -10,8 +10,16 @@ const { U } = api, { rnd, cv, tex, shade, speckle } = U;
 const R = g => (col, x, y, w, h) => { g.fillStyle = col; g.fillRect(x | 0, y | 0, w | 0, h | 0); };
 const SHOP = { x: 12.5, z: 10.5 };
 const RADIO = { id: 'radio', x: 10.2, z: 9.2, count: 1, when: ['radio'], label: { en: 'Turn up the radio', es: 'Sube el radio' } };
-const DRAWER = { id: 'cajon', x: 15.0, z: 8.8, count: 1, when: ['balas'], label: { en: 'Open the drawer: a box of rounds', es: 'Abre la gaveta: una caja de balas' } };
-const COUNTER = { x: 12, z: 8.7 };
+// The siege in three waves. Every attacker takes cover behind a car across the street, ducks, and pops up to shoot:
+// only while up can they be hit. Spots are [x, z] in tiles (the engine adds half a tile); south faces the front windows,
+// east faces the side windows.
+const SOUTH = [[9.6, 16.9], [11.4, 16.9], [12.6, 16.9], [14.4, 16.9], [15.6, 16.9]];
+const EAST = [[19.4, 8.2], [19.4, 9.6], [19.4, 11.0], [19.4, 12.4]];
+const WAVES = [
+  { tag: 'w1', type: 'policia', spots: SOUTH },
+  { tag: 'w2', type: 'policia', spots: [...SOUTH.slice(0, 4), ...EAST] },
+  { tag: 'w3', type: 'guardia', spots: [...SOUTH, ...EAST, [19.4, 10.3]] }
+];
 // the announcer's words, as the live broadcast carried them to the island (paraphrased, not quoted)
 const BROADCAST = [
   { en: 'WKAQ, live from Santurce: police and guardsmen have surrounded a barbershop in Barrio Obrero...', es: 'WKAQ, en vivo desde Santurce: policías y guardias rodean una barbería en Barrio Obrero...' },
@@ -22,7 +30,14 @@ const BROADCAST = [
   { en: 'WKAQ: is it possible... reports now say there may be only one man inside.', es: 'WKAQ: ¿será posible... ahora dicen que puede haber un solo hombre adentro.' },
   { en: 'WKAQ: the barbershop is riddled with holes. The firing is slowing...', es: 'WKAQ: la barbería está llena de huecos. Los disparos van bajando...' }
 ];
-let radioOn = false, radioT = 0, radioI = 0, waveT = 0, waves = 0, barricade = [], ventT = 0;
+let radioOn = false, radioT = 0, radioI = 0, waveT = 0, waves = 0, barricade = [], wave = 0, waveClock = 0, finalT = 0;
+// send in a wave: everyone starts ducked behind the cars, rising one after another
+function sendWave(api, k) {
+  const W = WAVES[k]; wave = k + 1; waveClock = 0;
+  W.spots.forEach(([x, z], i) => { const e = api.addEnemy(x - .5, z - .5, W.type, W.tag, true); if (e) { e.ducked = true; e.coverT = 2 + i * .45 + Math.random(); } });
+}
+// between waves: rounds and a first-aid kit on the floor of the shop
+function resupply(api) { api.addPickup(11, 10.2, 'ammo'); api.addPickup(14, 10.2, 'ammo'); api.addPickup(12.5, 9.2, 'health'); }
 
 /* ---------- textures ---------- */
 // the barbershop inside: tiled walls, a long mirror, a photograph of Albizu Campos, a flag
@@ -65,7 +80,7 @@ return {
     es: '31 de octubre de 1950. Salón Boricua, calle Colton esquina Barbosa, Barrio Obrero. Eres Vidal Santiago Díaz, el barbero de Albizu Campos. Cuarenta policías y guardias toman posiciones alrededor de tu barbería; creen que hay un grupo de nacionalistas adentro. Solo estás tú. Sube el radio, después resiste en las ventanas lo más que puedas, moviéndote de una a otra. La isla entera está escuchando.'
   },
   music: { intro: 'radio1950', play: 'radio1950', win: 'lament', lose: 'lament' },
-  loadSpots: [RADIO, DRAWER], loadMax: 99, loadOne: true, loadRadius: 1.4,
+  loadSpots: [RADIO], loadMax: 99, loadOne: true, loadRadius: 1.4,
   sky: { top: '#7a90b0', horizon: '#e8d8b8', ridges: [] },
   fog: { color: '#d0c8b8', near: 8, far: 26 },
 
@@ -139,26 +154,24 @@ return {
     barricade = [P3.box({ x: 12.6, z: 12.55, w: 1.0, h: .55, d: .35, color: '#6b4a2e' }), P3.box({ x: 13.4, z: 12.55, w: .8, h: 1.1, d: .4, color: '#e8e0d0' })]; barricade.forEach(m => { m.visible = false; });
     P3.box({ x: 12.5, z: 10.5, y: 1.6, w: 8, h: .08, d: 6, color: '#d8d4c8' });
     // police cars across the street for cover, a jeep of the Guard
-    [[11, 16.4, '#1a1a1e'], [19, 12, '#1a1a1e'], [5, 16.2, '#4a5034']].forEach(([x, z, c]) => { P3.box({ x, z, y: .08, w: 1.8, h: .36, d: .8, color: c }); P3.box({ x, z, y: .44, w: 1.0, h: .24, d: .74, color: c === '#4a5034' ? c : '#e8e8e4' }); });
+    // police cars and the Guard's jeeps across the streets: cover for every attacker
+    [[10.5, 16.4, '#1a1a1e'], [13.5, 16.4, '#1a1a1e'], [16.2, 16.4, '#4a5034'], [7.8, 16.4, '#1a1a1e']].forEach(([x, z, c]) => { P3.box({ x, z, y: .08, w: 2.2, h: .4, d: .8, color: c }); P3.box({ x, z, y: .48, w: 1.2, h: .26, d: .74, color: c }); P3.box({ x: x - .6, z, y: .25, w: .1, h: .1, d: .82, color: '#d8d4c8' }); });
+    [[18.6, 8.9, '#1a1a1e'], [18.6, 11.7, '#4a5034'], [18.6, 13.9, '#1a1a1e']].forEach(([x, z, c]) => { P3.box({ x, z, y: .08, w: .8, h: .4, d: 2.2, color: c }); P3.box({ x, z, y: .48, w: .74, h: .26, d: 1.2, color: c }); });
   },
-  reset(api) { radioOn = false; radioT = 0; radioI = 0; waveT = 0; waves = 0; barricade.forEach(m => { m.visible = false; }); },
+  reset(api) { radioOn = false; radioT = 0; radioI = 0; waveT = 0; waves = 0; wave = 0; waveClock = 0; finalT = 0; barricade.forEach(m => { m.visible = false; }); },
   onLoad(l, api) {
-    if (l.id === 'cajon') { api.addAmmo(24); api.setCarry(0); api.say({ en: 'A box of rounds, hidden under the towels. Twenty-four.', es: 'Una caja de balas, escondida debajo de las toallas. Veinticuatro.' }); if (api.objective === 'balas') api.complete(); return; }
     if (l.id !== 'radio') return;
     api.setCarry(0); radioOn = true; radioT = 1; api.say({ en: 'The radio crackles to life. They\'re talking about you.', es: 'El radio cobra vida con un chisporroteo. Están hablando de ti.' }); },
   onTick(dt, api) {
     if (radioOn) { radioT -= dt; if (radioT <= 0 && radioI < BROADCAST.length) { radioT = 6.5; api.say(BROADCAST[radioI++]); } }
-    // the first exchange can't stall: if it drags on, or one officer is left hiding out of sight, they pull back
-    if (api.objective === 'ventanas') {
-      ventT += dt; const left = api.tagLeft('primera');
-      if (left > 0 && (ventT > 25 || (left <= 1 && ventT > 14))) { api.withdraw('primera'); api.say({ en: 'They pull back behind the cars to reload.', es: 'Se retiran detrás de los carros para recargar.' }); }
+    // no wave can stall: if it drags on, or the last attackers stay down out of sight, they fall back
+    const W = WAVES[wave - 1];
+    if (W && api.objective === 'ola' + wave) {
+      waveClock += dt; const left = api.tagLeft(W.tag);
+      if (left > 0 && (waveClock > 55 || (left <= 1 && waveClock > 25))) { api.withdraw(W.tag); api.say({ en: 'The last of them fall back behind the cars.', es: 'Los últimos se retiran detrás de los carros.' }); }
     }
-    if (api.objective === 'siege') {
-      waveT -= dt;
-      if (waveT <= 0 && waves < 8) { waveT = 3.2; waves++;
-        const spots = [[10, 17, 'policia'], [14, 17, 'policia'], [19, 9, 'policia'], [20, 15, 'guardia'], [6, 16, 'guardia'], [19, 5, 'policia'], [3, 15, 'policia'], [20, 11, 'guardia'], [16, 17, 'guardia']];
-        const [x, z, t] = spots[(waves - 1) % spots.length]; api.addEnemy(x, z, t, 'cerco', true); }
-    }
+    // the final stand: gunfire on the whole building
+    if (api.objective === 'final') { finalT -= dt; if (finalT <= 0) { finalT = .4 + Math.random() * .7; api.sound('throw'); } }
   },
 
   weapons: [{ id: 'pistola', label: { en: 'Pistol', es: 'Pistola' }, ammoName: { en: 'rounds', es: 'balas' }, cooldown: .45 }],
@@ -167,13 +180,13 @@ return {
     r('#2a2a2e', 46 + ox, 30 + oy, 6, 18); r('#1a1a1e', 44 + ox, 38 + oy, 10, 6); r('#3a2a1c', 45 + ox, 44 + oy, 8, 14); r('#f3efe4', 38 + ox, 52 + oy, 22, 12); r(skin, 42 + ox, 54 + oy, 14, 10);
     if (kick > .5) { r('rgba(230,230,230,.8)', 42 + ox, 18 + oy, 14, 10); r('#ffe27a', 46 + ox, 22 + oy, 6, 5); }
   },
-  hudRight: c => ({ label: { en: 'Radio', es: 'Radio' }, value: radioOn ? 'WKAQ' : '—' }),
+  hudRight: c => wave ? { label: { en: 'Wave', es: 'Oleada' }, value: `${Math.min(wave, 3)}/3` } : { label: { en: 'Radio', es: 'Radio' }, value: radioOn ? 'WKAQ' : '—' },
 
   enemyTypes: {
-    policia: { draw: f => personTex({ shirt: '#c8b890', pants: '#5a5040', cap: '#5a5040' }, f) },
-    guardia: { draw: f => personTex({ shirt: '#5a6040', pants: '#5a6040', helmet: '#4a5034', skin: '#b07b52' }, f) }
+    policia: { cover: true, hp: 3, draw: f => personTex({ shirt: '#c8b890', pants: '#5a5040', cap: '#5a5040' }, f) },
+    guardia: { cover: true, hp: 5, draw: f => personTex({ shirt: '#5a6040', pants: '#5a6040', helmet: '#4a5034', skin: '#b07b52' }, f) }
   },
-  start: { x: 12.5, z: 11, yaw: Math.PI, ammo: 10 },
+  start: { x: 12.5, z: 11, yaw: Math.PI, ammo: 30 },
   enemies: [],
   pickups: [[9, 8, 'health'], [15, 8, 'health']],
 
@@ -195,34 +208,27 @@ return {
   objectives: [
     { id: 'radio', type: 'load', count: 1, target: RADIO,
       text: { en: 'The morning news: turn up the radio', es: 'Las noticias de la mañana: sube el radio' }, sub: { en: 'On the shelf behind the chairs', es: 'En la repisa detrás de las sillas' },
-      done: { en: 'Jayuya, Utuado, La Fortaleza. And now cars are stopping on Calle Colton. Bar the door.', es: 'Jayuya, Utuado, La Fortaleza. Y ahora se paran carros en la calle Colton. Atranca la puerta.' } },
-    { id: 'puerta', type: 'hold', press: 8, seconds: 3, target: { x: 13, z: 12.1 }, r: 1.1, pressSound: 'pull', pressLabel: { en: 'Push', es: 'Empuja' },
-      how: { en: 'Stand in the glowing circle at the door and press "Push" again and again: first the bench, then the towel cabinet.', es: 'Párate en el círculo que brilla en la puerta y oprime "Empuja" una y otra vez: primero el banco, después el gabinete de toallas.' },
-      text: { en: 'Bar the door', es: 'Atranca la puerta' }, sub: c => ({ en: c.progress < .5 ? 'Push the bench against the door' : 'Now the towel cabinet', es: c.progress < .5 ? 'Empuja el banco contra la puerta' : 'Ahora el gabinete de toallas' }),
-      onPress(p) { if (barricade[0]) barricade[0].visible = p >= .5; if (barricade[1]) barricade[1].visible = p >= 1; },
-      done: { en: 'They think there are many of you in here. The first shots shatter the window glass. Get down!', es: 'Creen que aquí adentro hay muchos. Los primeros tiros rompen el cristal de las ventanas. ¡Al suelo!' },
-      onDone(api) { ventT = 0; [[10, 15, 'policia'], [14, 15, 'policia'], [18, 10, 'policia']].forEach(([x, z, t]) => api.addEnemy(x, z, t, 'primera', true)); } },
-    { id: 'suelo', type: 'reach', target: COUNTER, r: .9,
-      text: { en: 'Get down behind the counter', es: 'Tírate detrás del mostrador' }, sub: { en: 'Along the back wall, under the mirror', es: 'En la pared del fondo, debajo del espejo' },
-      done: { en: 'Glass everywhere. When they stop to reload, answer them from the windows.', es: 'Cristales por todas partes. Cuando paren a recargar, contéstales desde las ventanas.' } },
-    { id: 'ventanas', type: 'clear', tag: 'primera', target: { x: 12, z: 12.2 },
-      how: { en: 'Shoot through the windows (Space or click). If they hide, they will pull back on their own.', es: 'Dispara por las ventanas (Espacio o clic). Si se esconden, se retirarán solos.' },
-      text: { en: 'Answer from the windows', es: 'Contesta desde las ventanas' }, sub: c => ({ en: `${c.left} in the street. You have few rounds: aim.`, es: `${c.left} en la calle. Te quedan pocas balas: apunta.` }),
-      done: { en: 'They pull back behind the cars. You\'re almost out. The box of rounds: in the drawer, under the towels.', es: 'Se retiran detrás de los carros. Casi no te quedan balas. La caja: en la gaveta, debajo de las toallas.' } },
-    { id: 'balas', type: 'custom', target: DRAWER,
-      how: { en: 'Go to the drawer by the last barber chair and use E to open it.', es: 'Ve a la gaveta al lado del último sillón y usa E para abrirla.' },
-      text: { en: 'Find the box of rounds', es: 'Busca la caja de balas' }, sub: { en: 'The drawer by the last barber chair', es: 'La gaveta al lado del último sillón' },
-      done: { en: 'A shot hits the shelf. The radio dies into static. The whole island is listening: get it back.', es: 'Un tiro pega en la repisa. El radio se muere en estática. Toda la isla está escuchando: recupéralo.' },
-      onDone(api) { radioOn = false; } },
-    { id: 'sintonia', type: 'hold', press: 8, seconds: 3, target: { x: 10.2, z: 9.4 }, r: 1.2, pressSound: 'pull', pressLabel: { en: 'Tune the radio', es: 'Sintoniza el radio' },
-      text: { en: 'Keep the island listening', es: 'Que la isla siga escuchando' }, sub: c => ({ en: `Finding the station: ${Math.round(c.progress * 100)}%`, es: `Buscando la estación: ${Math.round(c.progress * 100)}%` }),
-      startMsg: { en: 'Static, a whistle, a voice, static again. Turn the dial.', es: 'Estática, un silbido, una voz, estática otra vez. Gira el botón.' },
-      onStart(api) { [[6, 16, 'guardia'], [20, 15, 'guardia']].forEach(([x, z, t]) => api.addEnemy(x, z, t, 'cerco', true)); },
-      done: { en: 'The announcer\'s voice comes back: they\'re still broadcasting. More men are coming. Hold on.', es: 'Vuelve la voz del locutor: siguen transmitiendo. Vienen más hombres. Aguanta.' },
-      onDone(api) { radioOn = true; radioT = .5; } },
-    { id: 'siege', type: 'hold', target: SHOP, r: 4.6, seconds: 26,
-      text: { en: 'Hold out until the end', es: 'Resiste hasta el final' },
-      sub: c => ({ en: `Holding: ${Math.round(c.progress * 100)}%. Move between the windows.`, es: `Resistiendo: ${Math.round(c.progress * 100)}%. Muévete entre las ventanas.` }) }
+      done: { en: 'Jayuya, Utuado, La Fortaleza. And now police cars are stopping on Calle Colton, the officers taking cover behind them. To the windows!', es: 'Jayuya, Utuado, La Fortaleza. Y ahora se paran carros de la policía en la calle Colton, y los agentes se cubren detrás de ellos. ¡A las ventanas!' },
+      onDone(api) { sendWave(api, 0); } },
+    { id: 'ola1', type: 'clear', tag: 'w1', target: { x: 12.5, z: 12.3 },
+      how: { en: 'Stand at the front windows. When an officer rises from behind a car, shoot (Space or click). Ducked behind a car, they can\'t be hit.', es: 'Párate en las ventanas del frente. Cuando un agente se levante detrás de un carro, dispara (Espacio o clic). Agachados detrás de un carro no se les puede dar.' },
+      text: { en: 'Wave 1: the police', es: 'Oleada 1: la policía' }, sub: c => ({ en: `${c.left} behind the cars out front`, es: `${c.left} detrás de los carros del frente` }),
+      done: { en: 'They fall back. Rounds and a first-aid kit on the floor: grab them. More are coming, at the side windows too.', es: 'Se retiran. Balas y un botiquín en el piso: agárralos. Vienen más, también por las ventanas del lado.' },
+      onDone(api) { resupply(api); sendWave(api, 1); } },
+    { id: 'ola2', type: 'clear', tag: 'w2', target: { x: 15.3, z: 10.5 },
+      how: { en: 'Move between the front and side windows. Shoot them when they rise.', es: 'Muévete entre las ventanas del frente y las del lado. Dispárales cuando se levanten.' },
+      text: { en: 'Wave 2: more police, front and side', es: 'Oleada 2: más policías, al frente y al lado' }, sub: c => ({ en: `${c.left} left`, es: `quedan ${c.left}` }),
+      done: { en: 'The police pull back. The jeeps of the National Guard roll in. More rounds on the floor: take them.', es: 'La policía se retira. Llegan los jeeps de la Guardia Nacional. Más balas en el piso: agárralas.' },
+      onDone(api) { resupply(api); sendWave(api, 2); } },
+    { id: 'ola3', type: 'clear', tag: 'w3', target: { x: 12.5, z: 12.3 },
+      how: { en: 'The Guardsmen are tougher: it takes more hits. Keep moving between the windows.', es: 'Los guardias aguantan más: hacen falta más disparos. Sigue moviéndote entre las ventanas.' },
+      text: { en: 'Wave 3: the National Guard', es: 'Oleada 3: la Guardia Nacional' }, sub: c => ({ en: `${c.left} left, from every side`, es: `quedan ${c.left}, por todos lados` }),
+      done: { en: 'Now they fire on the whole building at once. The radio is still on. Hold on.', es: 'Ahora le disparan a todo el edificio a la vez. El radio sigue encendido. Aguanta.' },
+      onDone(api) { resupply(api); wave = 4; } },
+    { id: 'final', type: 'hold', target: SHOP, r: 4.6, seconds: 12,
+      how: { en: 'Stay inside the shop until the end.', es: 'Quédate dentro de la barbería hasta el final.' },
+      text: { en: 'The final stand', es: 'La última resistencia' },
+      sub: c => ({ en: `Holding: ${Math.round(c.progress * 100)}%`, es: `Resistiendo: ${Math.round(c.progress * 100)}%` }) }
   ],
 
   victory: {

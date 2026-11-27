@@ -764,7 +764,7 @@ const EYE = .55;
 
 function addEnemy(x, y, type, tag, alerted) {
   if (isBlocked(x + .5, y + .5)) { console.warn('enemy inside a wall at', x, y); return null; }
-  const e = { x: x + .5, z: y + .5, hp: 3, type, tag, alert: !!alerted, cd: 1, shootT: 0, hurtT: 0, dead: false, frame: 'idle', lx: x + .5, lz: y + .5 };
+  const e = { x: x + .5, z: y + .5, hp: (S.enemyTypes[type] || {}).hp || 3, type, tag, alert: !!alerted, cd: 1, shootT: 0, hurtT: 0, dead: false, frame: 'idle', lx: x + .5, lz: y + .5 };
   const sz = (S.enemyTypes[type] || {}).size || [.7, 1.05];
   e.sprite = makeSprite(SPR[type].idle, sz[0], sz[1], e.x, e.z); e.h = sz[1];
   enemies.push(e); return e;
@@ -851,6 +851,7 @@ function teleport(x, z, yaw) {
 }
 const api = {
   U, toast, playMusic, addEnemy, addFire, makeSprite, P3, teleport, launch: launchVessel,
+  addPickup: (x, z, kind) => { pickups.push({ x, z, kind, taken: false, sprite: makeSprite(PICK[kind], .36, .36, x, z, .18) }); },
   soften: s => soften(s), sound: k => actSound(k), stopMusic: () => { Music.cur = null; Music.name = ''; Music.pending = null; }, setCarry: n => { carry = n; },
   withdraw: tag => enemies.filter(e => e.tag === tag && !e.dead).forEach(e => { e.dead = true; e.gone = true; e.sprite.visible = false; }),
   tagLeft: tag => enemies.filter(e => e.tag === tag && !e.dead).length, addAmmo: n => { player.ammo += n; }, get carry() { return carry; },
@@ -913,7 +914,7 @@ function shoot() {
   else boom(.28, 1900, .55);
   let best = null, bd = 1e9;
   for (const e of enemies) {
-    if (e.dead) continue;
+    if (e.dead || e.ducked) continue;   // ducked behind cover: out of the line of fire
     const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz);
     if (d < 10) { if (!e.alert) e.cd = .8 + Math.random() * .8; e.alert = true; }
     const fwd = dx * fx + dz * fz, lat = dx * rx + dz * rz;
@@ -932,7 +933,7 @@ function strike(Wp, fx, fz, rx, rz) {
   const reach = Wp.range || 1.7;
   let best = null, bd = 1e9;
   for (const e of enemies) {
-    if (e.dead) continue;
+    if (e.dead || e.ducked) continue;
     const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz);
     if (d < 4) { if (!e.alert) e.cd = .8 + Math.random() * .8; e.alert = true; }
     const fwd = dx * fx + dz * fz, lat = dx * rx + dz * rz;
@@ -1597,6 +1598,24 @@ function update(dt) {
   for (const e of enemies) {
     if (e.dead) continue;
     if ((S.enemyTypes[e.type] || {}).watch) { watch(e, dt); if (state !== 'play') return; continue; }
+    if ((S.enemyTypes[e.type] || {}).cover) {
+      e.hurtT -= dt; e.shootT -= dt; e.alert = true;
+      if (e.coverT == null) { e.ducked = true; e.coverT = .8 + Math.random() * 1.6; }
+      e.coverT -= dt;
+      if (e.coverT <= 0) { e.ducked = !e.ducked; e.coverT = e.ducked ? 1.5 + Math.random() : 1.3 + Math.random() * .7; if (!e.ducked) e.cd = .35 + Math.random() * .35; }
+      const d = Math.hypot(player.x - e.x, player.z - e.z), see = !e.ducked && d < 16 && los(e.x, e.z, player.x, player.z);
+      e.cd -= dt;
+      if (see && e.cd <= 0) {
+        e.cd = 1.1 + Math.random() * .9; e.shootT = .15;
+        boom(.22, 1100, clamp(.4 - d * .02, .08, .35));
+        if (Math.random() < clamp(.6 - d * .04, .15, .55)) hurtPlayer(4 + (Math.random() * 6 | 0));
+        if (state !== 'play') return;
+      }
+      const fr = e.hurtT > 0 ? 'hurt' : e.shootT > 0 ? 'shoot' : 'idle';
+      if (fr !== e.frame) { e.frame = fr; e.sprite.material.map = SPR[e.type][fr]; }
+      e.sprite.position.set(e.x, e.ducked ? .08 : .525, e.z);   // ducked: only the top of the head shows over the cover
+      continue;
+    }
     e.hurtT -= dt; e.shootT -= dt;
     const dx = player.x - e.x, dz = player.z - e.z, d = Math.hypot(dx, dz);
     const see = d < 14 && los(e.x, e.z, player.x, player.z);
@@ -2291,6 +2310,6 @@ return {
   prelude: p => { PRE = p; },
   stage: (id, factory) => { stages[id] = factory; },
   music: { song, bars, add: o => Object.assign(SONGS, o) },
-  debug: { go: (x, z) => { player.x = x; player.z = z; }, collectAll: () => { chapters.filter(built).forEach(ch => (stageDef(ch.id).npcs || []).forEach(q => { if (q.card) Save.data.cards[`${ch.id}:${q.id}`] = true; })); Save.store(); }, finishAll: ids => { ids.forEach(i => { Save.data.done[i] = true; }); Save.store(); }, get sound() { return { state: AC && AC.state, song: Music.name, playing: !!Music.cur }; }, pauseSound: () => AC && AC.suspend(), breakSound: () => { if (AC) { AC.resume = () => Promise.resolve(); AC.suspend(); } }, get probe() { return { keyW: !!keys.KeyW, paused: paused(), canLock, state, elapsed: +elapsed.toFixed(2) }; }, get weapon() { return [curW().id, player.ammo]; }, get alarms() { return [alarmCount, !!AC]; }, next: () => advanceObjective(), get foes() { return enemies.filter(e => !e.dead).map(e => [e.type, +e.x.toFixed(1), +e.z.toFixed(1), e.hp]); }, nostealth: () => { stealthOn = false; }, downTag: tag => enemies.filter(e => e.tag === tag && !e.dead).forEach(e => { e.dead = true; e.sprite.material.map = SPR[e.type].down; kills++; }), heal: () => { player.hp = 100; }, yaw: a => { player.yaw = a; }, get pos() { return [player.x, player.z, objIndex, noticed]; }, get piles() { return [piles.length, swept, pileP, (curObj() || {}).type, piles.map(p => p.p)]; }, get cam() { const f = inFrame(); return [photos, (curObj() || {}).id, f && f.id, (S.photoTargets || []).map(p => p.id + (p.taken ? "*" : "")), (S.photoTargets || []).filter(p => p.air).map(p => [p.x, p.z])]; }, get fleet() { return { stopped, landed, placed, carry, vessels: vessels.map(v => v.state + (v.cfg.noCatch ? '*' : '')).join(','), spots: spots.map(p => (p.placed ? 'P' : '-') + (p.used ? 'u' : '')).join(' ') }; }, win: () => state === 'play' && end('won'), lose: () => state === 'play' && end('dead'), get state() { return state; } }
+  debug: { go: (x, z) => { player.x = x; player.z = z; }, collectAll: () => { chapters.filter(built).forEach(ch => (stageDef(ch.id).npcs || []).forEach(q => { if (q.card) Save.data.cards[`${ch.id}:${q.id}`] = true; })); Save.store(); }, finishAll: ids => { ids.forEach(i => { Save.data.done[i] = true; }); Save.store(); }, get sound() { return { state: AC && AC.state, song: Music.name, playing: !!Music.cur }; }, pauseSound: () => AC && AC.suspend(), breakSound: () => { if (AC) { AC.resume = () => Promise.resolve(); AC.suspend(); } }, get probe() { return { keyW: !!keys.KeyW, paused: paused(), canLock, state, elapsed: +elapsed.toFixed(2) }; }, get weapon() { return [curW().id, player.ammo]; }, get alarms() { return [alarmCount, !!AC]; }, next: () => advanceObjective(), get foes() { return enemies.filter(e => !e.dead).map(e => [e.type, +e.x.toFixed(1), +e.z.toFixed(1), e.hp, !!e.ducked]); }, nostealth: () => { stealthOn = false; }, downTag: tag => enemies.filter(e => e.tag === tag && !e.dead).forEach(e => { e.dead = true; e.sprite.material.map = SPR[e.type].down; kills++; }), heal: () => { player.hp = 100; }, yaw: a => { player.yaw = a; }, get pos() { return [player.x, player.z, objIndex, noticed]; }, get piles() { return [piles.length, swept, pileP, (curObj() || {}).type, piles.map(p => p.p)]; }, get cam() { const f = inFrame(); return [photos, (curObj() || {}).id, f && f.id, (S.photoTargets || []).map(p => p.id + (p.taken ? "*" : "")), (S.photoTargets || []).filter(p => p.air).map(p => [p.x, p.z])]; }, get fleet() { return { stopped, landed, placed, carry, vessels: vessels.map(v => v.state + (v.cfg.noCatch ? '*' : '')).join(','), spots: spots.map(p => (p.placed ? 'P' : '-') + (p.used ? 'u' : '')).join(' ') }; }, win: () => state === 'play' && end('won'), lose: () => state === 'play' && end('dead'), get state() { return state; } }
 };
 })();
