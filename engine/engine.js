@@ -87,6 +87,7 @@ const UI = {
   map_work: { en: 'work here', es: 'trabajar' }, map_people: { en: 'people', es: 'gente' }, map_photo: { en: 'photo', es: 'foto' }, mapBack: { en: 'Back to the game (M)', es: 'Volver al juego (M)' },
   fullOn: { en: 'Full screen', es: 'Pantalla completa' }, fullOff: { en: 'Exit full screen', es: 'Salir de pantalla completa' },
   lockHint: { en: 'Your mouse now turns your view. Press Esc to get your pointer back.', es: 'Ahora el ratón mueve tu vista. Oprime Esc para recuperar el puntero.' },
+  swapHow: { en: 'Q or mouse wheel to swap', es: 'Q o la rueda del ratón para cambiar' },
   play: { en: 'Play', es: 'Jugar' }, newGame: { en: 'New game', es: 'Juego nuevo' }, loadGame: { en: 'Load saved game', es: 'Cargar juego guardado' }, continue: { en: 'Continue', es: 'Continuar' },
   chapters: { en: 'Chapters', es: 'Capítulos' }, back: { en: 'Back', es: 'Volver' }, archive: { en: 'Archive', es: 'Archivo' },
   chapHead: { en: 'CHAPTERS', es: 'CAPÍTULOS' }, archHead: { en: 'ARCHIVE', es: 'ARCHIVO' },
@@ -134,7 +135,7 @@ function toggleFull() {
   if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
   else { const req = d.requestFullscreen || d.webkitRequestFullscreen; if (req) { const p = req.call(d); if (p && p.catch) p.catch(() => {}); } }
 }
-function fullLabel() { document.querySelectorAll('.full').forEach(b => { b.hidden = !fsOK(); b.textContent = ui(fsEl() ? 'fullOff' : 'fullOn'); }); }
+function fullLabel() { document.querySelectorAll('.full, .fsBig').forEach(b => { b.hidden = !fsOK() || (b.classList.contains('fsBig') && isTouch); b.textContent = ui(fsEl() ? 'fullOff' : 'fullOn'); }); }
 const ui = (k, vars = {}) => t(UI[k]).replace(/\{(\w)\}/g, (m, v) => vars[v] != null ? vars[v] : m);
 function applyText() {
   document.documentElement.lang = lang;
@@ -173,8 +174,27 @@ const placeYear = ch => ch.year ? `${t(ch.place)}, ${ch.year}` : t(ch.place);
 let AC = null;
 function audio() {
   if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } }
-  if (AC && AC.state === 'suspended') AC.resume();
+  if (AC && AC.state !== 'running' && AC.state !== 'closed') { const p = AC.resume(); if (p && p.catch) p.catch(() => {}); }
 }
+// Coming back to the game after switching apps: phones pause a page's sound when it goes to the background.
+// Ask for it back as soon as the page is visible, and again on the next tap (phones only allow sound to start from
+// a tap). If the phone shut the old sound system down for good, build a fresh one and restart the current song.
+function wakeAudio(fromTap) {
+  if (audioEl && Music.name && audioEl.paused && !Music.muted) audioEl.play().catch(() => {});
+  if (!AC || AC.state === 'running') return;
+  audio();
+  if (fromTap) setTimeout(() => {
+    if (!AC || AC.state === 'running') return;
+    const name = Music.name;
+    try { AC.close(); } catch (e) { }
+    AC = null; Music.out = null; Music.cur = null; Music.pending = null; Music.name = '';
+    audio(); if (name) playMusic(name);
+  }, 450);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wakeAudio(false); });
+addEventListener('pageshow', () => wakeAudio(false));
+addEventListener('focus', () => wakeAudio(false));
+['touchstart', 'pointerdown', 'keydown'].forEach(ev => addEventListener(ev, () => { if (AC && AC.state !== 'running') wakeAudio(true); }, { capture: true, passive: true }));
 function boom(dur, freq, vol) {
   if (!AC) return;
   const n = AC.sampleRate * dur | 0, b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0);
@@ -226,7 +246,7 @@ function musicInit() {
   const b = AC.createBuffer(1, AC.sampleRate, AC.sampleRate), d = b.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   Music.noise = b;
-  setInterval(musicTick, 25);
+  if (!Music.ticking) { Music.ticking = true; setInterval(musicTick, 25); }
 }
 // A stage may supply real recordings by song name (S.audio = { name: 'assets/file.mp3' }), for licensed or
 // public-domain recordings; they play instead of the synthesized song of that name.
@@ -790,6 +810,8 @@ function updateWeaponLabel() {
   const W = curW();
   if (!S.hudRight) $('ammoLabel').textContent = t(W.label) || ui('ammo');
   $('swap').hidden = weapons().length < 2 || !isTouch;
+  const sd = $('swapDesk'), many = weapons().length > 1 && !isTouch && state === 'play';
+  sd.hidden = !many; if (many) sd.textContent = `⇄ ${t(W.label)} · ${ui('swapHow')}`;
 }
 function switchWeapon(i) {
   const n = weapons().length; if (n < 2 || state !== 'play') return;
@@ -906,8 +928,9 @@ function bindInput() {
   document.addEventListener('mouseup', () => { if (!isTouch) firing = false; });
   let lockHinted = false;   // the first time the mouse is captured, say what happened to the pointer
   document.addEventListener('pointerlockchange', () => { $('pause').hidden = !paused(); if (!locked()) firing = false; else if (!lockHinted) { lockHinted = true; toast(ui('lockHint')); } });
+  $('swapDesk').addEventListener('click', e => { e.stopPropagation(); e.currentTarget.blur(); switchWeapon(); });
   $('pause').addEventListener('click', () => { const p = view.requestPointerLock(); if (p && p.catch) p.catch(() => {}); });
-  document.querySelectorAll('.full').forEach(b => {
+  document.querySelectorAll('.full, .fsBig').forEach(b => {
     b.addEventListener('click', e => { e.stopPropagation(); b.blur(); toggleFull(); });
     b.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
   });
@@ -1633,6 +1656,7 @@ function hud() {
 const OVERLAYS = ['title', 'chapters', 'archive', 'intro', 'still', 'screen'];
 function only(id) { OVERLAYS.forEach(o => $(o).hidden = o !== id); }
 function setPlayUI(on) {
+  $('swapDesk').hidden = true;
   $('hud').hidden = !on; $('touch').hidden = !(on && isTouch);
   const armed = !(S && S.noWeapon);
   $('fire').hidden = !(armed || (S && S.action)); $('cross').hidden = !(armed || (S && S.action && S.action.throw));
@@ -1908,7 +1932,7 @@ function showBriefing() {
 function startPlay() {
   if (S.interlude) { audio(); Save.complete(S.id); showStill(); return; }
   safe(audio, 'audio'); only(null); state = 'play'; safe(() => setPlayUI(true), 'controls'); refreshScreen = renderDialog; safe(renderTalkButton, 'talk button');
-  safe(() => playMusic(S.music.play), 'music');
+  safe(() => playMusic(S.music.play), 'music'); safe(updateWeaponLabel, 'weapons');
   // the first time a chapter is played, the guide opens by itself; a chapter's prologue card comes first
   const afterPrologue = () => {
     Save.data.guides = Save.data.guides || {};
@@ -2159,6 +2183,6 @@ return {
   prelude: p => { PRE = p; },
   stage: (id, factory) => { stages[id] = factory; },
   music: { song, bars, add: o => Object.assign(SONGS, o) },
-  debug: { go: (x, z) => { player.x = x; player.z = z; }, get probe() { return { keyW: !!keys.KeyW, paused: paused(), canLock, state, elapsed: +elapsed.toFixed(2) }; }, get weapon() { return [curW().id, player.ammo]; }, get alarms() { return [alarmCount, !!AC]; }, next: () => advanceObjective(), get foes() { return enemies.filter(e => !e.dead).map(e => [e.type, +e.x.toFixed(1), +e.z.toFixed(1), e.hp]); }, nostealth: () => { stealthOn = false; }, downTag: tag => enemies.filter(e => e.tag === tag && !e.dead).forEach(e => { e.dead = true; e.sprite.material.map = SPR[e.type].down; kills++; }), heal: () => { player.hp = 100; }, yaw: a => { player.yaw = a; }, get pos() { return [player.x, player.z, objIndex, noticed]; }, get piles() { return [piles.length, swept, pileP, (curObj() || {}).type, piles.map(p => p.p)]; }, get cam() { const f = inFrame(); return [photos, (curObj() || {}).id, f && f.id, (S.photoTargets || []).map(p => p.id + (p.taken ? "*" : "")), (S.photoTargets || []).filter(p => p.air).map(p => [p.x, p.z])]; }, get fleet() { return { stopped, landed, placed, carry, vessels: vessels.map(v => v.state + (v.cfg.noCatch ? '*' : '')).join(','), spots: spots.map(p => (p.placed ? 'P' : '-') + (p.used ? 'u' : '')).join(' ') }; }, win: () => state === 'play' && end('won'), lose: () => state === 'play' && end('dead'), get state() { return state; } }
+  debug: { go: (x, z) => { player.x = x; player.z = z; }, get sound() { return { state: AC && AC.state, song: Music.name, playing: !!Music.cur }; }, pauseSound: () => AC && AC.suspend(), breakSound: () => { if (AC) { AC.resume = () => Promise.resolve(); AC.suspend(); } }, get probe() { return { keyW: !!keys.KeyW, paused: paused(), canLock, state, elapsed: +elapsed.toFixed(2) }; }, get weapon() { return [curW().id, player.ammo]; }, get alarms() { return [alarmCount, !!AC]; }, next: () => advanceObjective(), get foes() { return enemies.filter(e => !e.dead).map(e => [e.type, +e.x.toFixed(1), +e.z.toFixed(1), e.hp]); }, nostealth: () => { stealthOn = false; }, downTag: tag => enemies.filter(e => e.tag === tag && !e.dead).forEach(e => { e.dead = true; e.sprite.material.map = SPR[e.type].down; kills++; }), heal: () => { player.hp = 100; }, yaw: a => { player.yaw = a; }, get pos() { return [player.x, player.z, objIndex, noticed]; }, get piles() { return [piles.length, swept, pileP, (curObj() || {}).type, piles.map(p => p.p)]; }, get cam() { const f = inFrame(); return [photos, (curObj() || {}).id, f && f.id, (S.photoTargets || []).map(p => p.id + (p.taken ? "*" : "")), (S.photoTargets || []).filter(p => p.air).map(p => [p.x, p.z])]; }, get fleet() { return { stopped, landed, placed, carry, vessels: vessels.map(v => v.state + (v.cfg.noCatch ? '*' : '')).join(','), spots: spots.map(p => (p.placed ? 'P' : '-') + (p.used ? 'u' : '')).join(' ') }; }, win: () => state === 'play' && end('won'), lose: () => state === 'play' && end('dead'), get state() { return state; } }
 };
 })();
