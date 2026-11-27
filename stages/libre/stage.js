@@ -398,7 +398,8 @@ return {
           lines: [{ en: 'three.js (MIT License).', es: 'three.js (Licencia MIT).' }] }
       ],
       dedication: { en: 'Dedicated to everyone, past and present, who has fought for the cause. ¡Viva Borikén Libre!', es: 'Dedicado a todos, del pasado y del presente, que han luchado por la causa. ¡Viva Borikén Libre!' },
-      copyright: { en: '© 2026 Miguel Angel Torres Vega. All rights reserved. Retrolución: Borikén Libre and its original artwork, music, and text may not be reproduced or distributed without permission. Historical quotations and public-domain works belong to their sources.', es: '© 2026 Miguel Angel Torres Vega. Todos los derechos reservados. Retrolución: Borikén Libre y su arte, música y textos originales no pueden reproducirse ni distribuirse sin permiso. Las citas históricas y las obras de dominio público pertenecen a sus fuentes.' }
+      copyright: { en: '© 2026 Miguel Angel Torres Vega. All rights reserved. Retrolución: Borikén Libre and its original artwork, music, and text may not be reproduced or distributed without permission. Historical quotations and public-domain works belong to their sources.', es: '© 2026 Miguel Angel Torres Vega. Todos los derechos reservados. Retrolución: Borikén Libre y su arte, música y textos originales no pueden reproducirse ni distribuirse sin permiso. Las citas históricas y las obras de dominio público pertenecen a sus fuentes.' },
+      site: 'www.migztorres.com'
     },
     draw(g, U) {
       const W2 = 192, H2 = 120, r = R(g); U.reseed(1868);

@@ -117,6 +117,7 @@ const UI = {
   toTitle: { en: 'Main menu', es: 'Menú principal' }, menuBtn: { en: 'Menu', es: 'Menú' },
   menuNote: { en: 'Leaving a chapter keeps everything you have finished.', es: 'Salir de un capítulo no borra nada de lo que ya terminaste.' },
   toCredits: { en: 'Skip to the credits', es: 'Ir a los créditos' },
+  createdBy: { en: 'Created by', es: 'Creado por' },
   play: { en: 'Play', es: 'Jugar' }, newGame: { en: 'New game', es: 'Juego nuevo' }, loadGame: { en: 'Load saved game', es: 'Cargar juego guardado' }, continue: { en: 'Continue', es: 'Continuar' },
   chapters: { en: 'Chapters', es: 'Capítulos' }, back: { en: 'Back', es: 'Volver' }, archive: { en: 'Archive', es: 'Archivo' },
   chapHead: { en: 'CHAPTERS', es: 'CAPÍTULOS' }, archHead: { en: 'ARCHIVE', es: 'ARCHIVO' },
@@ -2156,6 +2157,7 @@ function showCredits(C, onEnd) {
   g.strokeStyle = '#f3efe4'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(66, 50); g.lineTo(0, 100); g.stroke();
   g.fillStyle = '#f3efe4'; g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, d = k % 2 ? 6 : 14; g.lineTo(22 + Math.cos(a) * d, 50 + Math.sin(a) * d); } g.fill();
   f.className = 'cflag'; roll.appendChild(f);
+  if (C.site) add('div', 'csite', C.site);   // the last line of all: the creator's website
   const hint = add('div', 'chint', ui('tapContinue'));
   el.hidden = false; roll.classList.remove('roll'); void roll.offsetWidth; roll.classList.add('roll');
   let finished = false;
