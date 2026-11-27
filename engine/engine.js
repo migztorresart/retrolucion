@@ -116,6 +116,7 @@ const UI = {
   menuHead: { en: 'PAUSED', es: 'PAUSA' }, resume: { en: 'Resume ▶', es: 'Seguir ▶' }, restart: { en: 'Restart chapter', es: 'Reiniciar capítulo' },
   toTitle: { en: 'Main menu', es: 'Menú principal' }, menuBtn: { en: 'Menu', es: 'Menú' },
   menuNote: { en: 'Leaving a chapter keeps everything you have finished.', es: 'Salir de un capítulo no borra nada de lo que ya terminaste.' },
+  toCredits: { en: 'Skip to the credits', es: 'Ir a los créditos' },
   play: { en: 'Play', es: 'Jugar' }, newGame: { en: 'New game', es: 'Juego nuevo' }, loadGame: { en: 'Load saved game', es: 'Cargar juego guardado' }, continue: { en: 'Continue', es: 'Continuar' },
   chapters: { en: 'Chapters', es: 'Capítulos' }, back: { en: 'Back', es: 'Volver' }, archive: { en: 'Archive', es: 'Archivo' },
   chapHead: { en: 'CHAPTERS', es: 'CAPÍTULOS' }, archHead: { en: 'ARCHIVE', es: 'ARCHIVO' },
@@ -130,7 +131,8 @@ const UI = {
   paused: { en: 'Paused. Click to resume.', es: 'Pausa. Haz clic para seguir.' },
   tapBegin: { en: 'Tap to begin', es: 'Toca para comenzar' }, begin: { en: 'Begin ▶', es: 'Comenzar ▶' }, cont: { en: 'Continue ▶', es: 'Continuar ▶' }, tapContinue: { en: 'Tap to continue', es: 'Toca para continuar' },
   stDone: { en: 'Completed', es: 'Completado' }, stOpen: { en: 'Play', es: 'Jugar' },
-  stLocked: { en: 'Locked', es: 'Bloqueado' }, stBoss: { en: '🔒 Finish every chapter · {n}/{m}', es: '🔒 Termina todos los capítulos · {n}/{m}' },
+  stLocked: { en: 'Locked', es: 'Bloqueado' }, stCards: { en: '🔒 Collect every history card · {n}/{m}', es: '🔒 Reúne todas las tarjetas de historia · {n}/{m}' }, stEnding: { en: '🔒 Finish the finale', es: '🔒 Termina el final' },
+  endingNext: { en: 'Collect every history card to unlock an alternate ending: {n} of {m} so far.', es: 'Reúne todas las tarjetas de historia para desbloquear un final alterno: llevas {n} de {m}.' }, stBoss: { en: '🔒 Finish every chapter · {n}/{m}', es: '🔒 Termina todos los capítulos · {n}/{m}' },
   bossNext: { en: 'The Ghost of Colón waits until every chapter is done: {n} of {m} so far.', es: 'El fantasma de Colón espera hasta que termines todos los capítulos: llevas {n} de {m}.' },
   stFinale: { en: '🔒 Finish every chapter · {n}/{m}', es: '🔒 Termina todos los capítulos · {n}/{m}' },
   finaleNext: { en: 'Borikén Libre opens when every chapter, and the Ghost of Colón, is done: {n} of {m} so far.', es: 'Borikén Libre se abre cuando termines todos los capítulos y el fantasma de Colón: llevas {n} de {m}.' }, stDev: { en: 'In development', es: 'En desarrollo' }, stView: { en: 'View', es: 'Ver' },
@@ -220,11 +222,16 @@ const UNLOCK_ALL = window.RETRO_UNLOCK || new URLSearchParams(location.search).g
 // Borikén Libre, opens when everything else is done, the Ghost of Colón included.
 const FINALE = 'libre', BOSS = 'fantasma';
 const GATES = { [BOSS]: [BOSS, FINALE], [FINALE]: [FINALE] };   // a locked chapter, and what doesn't count toward opening it
-const gateProgress = id => { const skip = GATES[id] || [id]; const others = chapters.filter(c => !skip.includes(c.id) && built(c)); return { n: others.filter(isDone).length, m: others.length }; };
+const gateProgress = id => { const skip = GATES[id] || [id]; const others = chapters.filter(c => !skip.includes(c.id) && !c.bonus && built(c)); return { n: others.filter(isDone).length, m: others.length }; };
+// the bonuses: the areyto opens with every history card collected; El amanecer, with every card and the finale done
+const allCards = () => { const c = cardTotals(); return c.m > 0 && c.n >= c.m; };
 const finaleProgress = () => gateProgress(FINALE);
 function isOpen(ch) {
   if (!built(ch)) return false;
-  if (UNLOCK_ALL || !GATES[ch.id]) return true;
+  if (UNLOCK_ALL) return true;
+  if (ch.bonus === 'cards') return allCards();
+  if (ch.bonus === 'ending') return allCards() && isDone(chapterById(FINALE));
+  if (!GATES[ch.id]) return true;
   const p = gateProgress(ch.id); return p.n >= p.m;
 }
 const chapterById = id => chapters.find(c => c.id === id);
@@ -841,7 +848,7 @@ function teleport(x, z, yaw) {
 }
 const api = {
   U, toast, playMusic, addEnemy, addFire, makeSprite, P3, teleport, launch: launchVessel,
-  soften: s => soften(s), setCarry: n => { carry = n; },
+  soften: s => soften(s), sound: k => actSound(k), stopMusic: () => { Music.cur = null; Music.name = ''; Music.pending = null; }, setCarry: n => { carry = n; },
   withdraw: tag => enemies.filter(e => e.tag === tag && !e.dead).forEach(e => { e.dead = true; e.gone = true; e.sprite.visible = false; }),
   tagLeft: tag => enemies.filter(e => e.tag === tag && !e.dead).length, addAmmo: n => { player.ammo += n; }, get carry() { return carry; },
   say: v => toast(t(v)),
@@ -1413,7 +1420,8 @@ function act() {
   }
   // a hold driven by presses
   if (o && o.type === 'hold' && o.press && Math.hypot(player.x - o.target.x, player.z - o.target.z) < o.r) {
-    actSound(o.pressSound || A.sound); holdP = Math.min(1, holdP + 1 / o.press); if (o.onPress) o.onPress(holdP, api);
+    if (o.pressOk && !o.pressOk(api)) { if (o.onMiss) o.onMiss(api); }
+    else { actSound(o.pressSound || A.sound); holdP = Math.min(1, holdP + 1 / o.press); if (o.onPress) o.onPress(holdP, api); }
     return;
   }
   actSound(A.idleSound || A.sound);
@@ -1565,7 +1573,7 @@ function update(dt) {
   if (!firing) pressLatch = false;
   if (firing && !S.noWeapon) {
     const o = curObj();
-    if (pressHere(o)) { if (!pressLatch) { pressLatch = true; actSound(o.pressSound || 'burn'); holdP = Math.min(1, holdP + 1 / o.press); if (o.onPress) o.onPress(holdP, api); } }
+    if (pressHere(o)) { if (!pressLatch) { pressLatch = true; if (o.pressOk && !o.pressOk(api)) { if (o.onMiss) o.onMiss(api); } else { actSound(o.pressSound || 'burn'); holdP = Math.min(1, holdP + 1 / o.press); if (o.onPress) o.onPress(holdP, api); } } }
     else shoot();
   }
   else if (S.action && (firing || actQueued) && player.cd <= 0) { act(); actQueued = false; }
@@ -1857,7 +1865,7 @@ function showChapters() {
   chapters.forEach((ch, i) => {
     const st = isDone(ch) ? 'done' : isOpen(ch) ? 'open' : built(ch) ? 'locked' : 'dev';
     const def = built(ch) ? stageDef(ch.id) : null, interlude = def && def.interlude, memoria = def && def.memoria;
-    const label = st === 'locked' && GATES[ch.id] ? ui(ch.id === BOSS ? 'stBoss' : 'stFinale', gateProgress(ch.id)) : ui({ done: 'stDone', open: interlude ? 'stView' : 'stOpen', locked: 'stLocked', dev: 'stDev' }[st]);
+    const label = st === 'locked' && ch.bonus ? ui(ch.bonus === 'ending' && allCards() ? 'stEnding' : 'stCards', cardTotals()) : st === 'locked' && GATES[ch.id] ? ui(ch.id === BOSS ? 'stBoss' : 'stFinale', gateProgress(ch.id)) : ui({ done: 'stDone', open: interlude ? 'stView' : 'stOpen', locked: 'stLocked', dev: 'stDev' }[st]);
     const [x, y] = chapterXY(ch);
     const pin = document.createElement('button');
     pin.className = 'pin is-' + st + (memoria ? ' is-memoria' : ''); pin.textContent = i + 1; pin.type = 'button';
@@ -2148,19 +2156,21 @@ function showHistory() {
     if (!S.interlude) add('p', 'sub', ui('stats', { t: `${Math.floor(elapsed / 60)}:${String(Math.floor(elapsed % 60)).padStart(2, '0')}`, k: kills }));
     const nxName = nx ? t(nx.title) + (nx.year ? ', ' + nx.year : '') : '';
     const ready = nx && built(nx) && isOpen(nx);
-    if (nx && !ready) add('p', 'note', GATES[nx.id] && built(nx) ? ui(nx.id === BOSS ? 'bossNext' : 'finaleNext', gateProgress(nx.id)) : ui('nextDev', { x: nxName }));
+    if (nx && !ready && nx.bonus && built(nx)) add('p', 'note', ui('endingNext', cardTotals()));
+    else if (nx && !ready) add('p', 'note', GATES[nx.id] && built(nx) ? ui(nx.id === BOSS ? 'bossNext' : 'finaleNext', gateProgress(nx.id)) : ui('nextDev', { x: nxName }));
     const row = add('div', 'btnrow', '');
-    if (ready) {
+    if (ready && !V.creditsFrom) {   // an alternate ending goes on to the credits, not to another chapter
       const b = document.createElement('button'); b.className = 'go'; b.textContent = `${ui('next')}: ${nxName}`;
       b.addEventListener('click', () => launch(nx.id)); row.appendChild(b);
     }
     // the finale: after the names, the slideshow (photographs, then every chapter's art), then the chapters
     if (V.slideshowAfter) {
       const chapterArt = chapters.filter(q => q.id !== S.id && built(q) && stageDef(q.id).victory && stageDef(q.id).victory.draw).map(q => ({ stage: q.id }));
-      const list = [...(V.slides || []).filter(q => q && q.src), ...chapterArt];
-      const go = () => { clearTimeout(auto); showSlideshow(list, () => V.credits ? showCredits(V.credits, showTitle) : showChapters()); };
-      const b = document.createElement('button'); b.className = 'go'; b.textContent = ui('cont') + ' ▶'; b.addEventListener('click', go); row.appendChild(b);
-      const auto = setTimeout(() => { if (state === 'won') go(); }, 30000);
+      const from = V.creditsFrom ? stageDef(V.creditsFrom).victory : V;   // the alternate ending borrows the finale's slideshow and credits
+      const list = [...(from.slides || []).filter(q => q && q.src), ...chapterArt];
+      const go = () => { clearTimeout(auto); showSlideshow(list, () => from.credits ? showCredits(from.credits, showTitle) : showChapters()); };
+      const b = document.createElement('button'); const offer = ready && nx.bonus && !V.creditsFrom; b.className = offer ? 'go alt' : 'go'; b.textContent = (offer ? ui('toCredits') : ui('cont')) + ' ▶'; b.addEventListener('click', go); row.appendChild(b);
+      const auto = setTimeout(() => { if (state === 'won' && !offer) go(); }, 30000);
     }
     const c = document.createElement('button'); c.className = 'go alt'; c.textContent = ui('chapters');
     c.addEventListener('click', showChapters); row.appendChild(c);
@@ -2277,6 +2287,6 @@ return {
   prelude: p => { PRE = p; },
   stage: (id, factory) => { stages[id] = factory; },
   music: { song, bars, add: o => Object.assign(SONGS, o) },
-  debug: { go: (x, z) => { player.x = x; player.z = z; }, get sound() { return { state: AC && AC.state, song: Music.name, playing: !!Music.cur }; }, pauseSound: () => AC && AC.suspend(), breakSound: () => { if (AC) { AC.resume = () => Promise.resolve(); AC.suspend(); } }, get probe() { return { keyW: !!keys.KeyW, paused: paused(), canLock, state, elapsed: +elapsed.toFixed(2) }; }, get weapon() { return [curW().id, player.ammo]; }, get alarms() { return [alarmCount, !!AC]; }, next: () => advanceObjective(), get foes() { return enemies.filter(e => !e.dead).map(e => [e.type, +e.x.toFixed(1), +e.z.toFixed(1), e.hp]); }, nostealth: () => { stealthOn = false; }, downTag: tag => enemies.filter(e => e.tag === tag && !e.dead).forEach(e => { e.dead = true; e.sprite.material.map = SPR[e.type].down; kills++; }), heal: () => { player.hp = 100; }, yaw: a => { player.yaw = a; }, get pos() { return [player.x, player.z, objIndex, noticed]; }, get piles() { return [piles.length, swept, pileP, (curObj() || {}).type, piles.map(p => p.p)]; }, get cam() { const f = inFrame(); return [photos, (curObj() || {}).id, f && f.id, (S.photoTargets || []).map(p => p.id + (p.taken ? "*" : "")), (S.photoTargets || []).filter(p => p.air).map(p => [p.x, p.z])]; }, get fleet() { return { stopped, landed, placed, carry, vessels: vessels.map(v => v.state + (v.cfg.noCatch ? '*' : '')).join(','), spots: spots.map(p => (p.placed ? 'P' : '-') + (p.used ? 'u' : '')).join(' ') }; }, win: () => state === 'play' && end('won'), lose: () => state === 'play' && end('dead'), get state() { return state; } }
+  debug: { go: (x, z) => { player.x = x; player.z = z; }, collectAll: () => { chapters.filter(built).forEach(ch => (stageDef(ch.id).npcs || []).forEach(q => { if (q.card) Save.data.cards[`${ch.id}:${q.id}`] = true; })); Save.store(); }, finishAll: ids => { ids.forEach(i => { Save.data.done[i] = true; }); Save.store(); }, get sound() { return { state: AC && AC.state, song: Music.name, playing: !!Music.cur }; }, pauseSound: () => AC && AC.suspend(), breakSound: () => { if (AC) { AC.resume = () => Promise.resolve(); AC.suspend(); } }, get probe() { return { keyW: !!keys.KeyW, paused: paused(), canLock, state, elapsed: +elapsed.toFixed(2) }; }, get weapon() { return [curW().id, player.ammo]; }, get alarms() { return [alarmCount, !!AC]; }, next: () => advanceObjective(), get foes() { return enemies.filter(e => !e.dead).map(e => [e.type, +e.x.toFixed(1), +e.z.toFixed(1), e.hp]); }, nostealth: () => { stealthOn = false; }, downTag: tag => enemies.filter(e => e.tag === tag && !e.dead).forEach(e => { e.dead = true; e.sprite.material.map = SPR[e.type].down; kills++; }), heal: () => { player.hp = 100; }, yaw: a => { player.yaw = a; }, get pos() { return [player.x, player.z, objIndex, noticed]; }, get piles() { return [piles.length, swept, pileP, (curObj() || {}).type, piles.map(p => p.p)]; }, get cam() { const f = inFrame(); return [photos, (curObj() || {}).id, f && f.id, (S.photoTargets || []).map(p => p.id + (p.taken ? "*" : "")), (S.photoTargets || []).filter(p => p.air).map(p => [p.x, p.z])]; }, get fleet() { return { stopped, landed, placed, carry, vessels: vessels.map(v => v.state + (v.cfg.noCatch ? '*' : '')).join(','), spots: spots.map(p => (p.placed ? 'P' : '-') + (p.used ? 'u' : '')).join(' ') }; }, win: () => state === 'play' && end('won'), lose: () => state === 'play' && end('dead'), get state() { return state; } }
 };
 })();

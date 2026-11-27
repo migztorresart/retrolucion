@@ -40,5 +40,7 @@ Retro.chapters([
   { id: '2026-barrio-obrero', year: 2026, title: { en: 'No están solos', es: 'No están solos' }, place: 'San Juan', lon: -66.04, lat: 18.43 },
   { id: '2026-finca',         year: 2026, title: { en: 'La finca', es: 'La finca' }, place: 'Orocovis', lon: -66.39, lat: 18.23 },
   { id: 'fantasma',          year: null, title: { en: 'The Ghost of Colón', es: 'El fantasma de Colón' }, place: { en: 'El Morro', es: 'El Morro' }, lon: -66.12, lat: 18.47 },
-  { id: 'libre',             year: null, title: 'Borikén Libre',                     place: { en: 'Finale', es: 'Final' }, lon: -66.59, lat: 18.17 }
+  { id: 'libre',             year: null, title: 'Borikén Libre',                     place: { en: 'Finale', es: 'Final' }, lon: -66.59, lat: 18.17 },
+  { id: 'bonus-amanecer',    year: null, bonus: 'ending', title: { en: 'El amanecer (alternate ending)', es: 'El amanecer (final alterno)' }, place: { en: 'Imagined', es: 'Imaginado' }, lon: -66.52, lat: 18.10 },
+  { id: 'bonus-areyto',      year: null, bonus: 'cards', title: { en: 'Bonus: The areyto of memory', es: 'Bonus: El areyto de la memoria' }, place: { en: 'A batey', es: 'Un batey' }, lon: -66.70, lat: 18.29 }
 ]);
