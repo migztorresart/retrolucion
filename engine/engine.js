@@ -130,8 +130,10 @@ const UI = {
   paused: { en: 'Paused. Click to resume.', es: 'Pausa. Haz clic para seguir.' },
   tapBegin: { en: 'Tap to begin', es: 'Toca para comenzar' }, begin: { en: 'Begin ▶', es: 'Comenzar ▶' }, cont: { en: 'Continue ▶', es: 'Continuar ▶' }, tapContinue: { en: 'Tap to continue', es: 'Toca para continuar' },
   stDone: { en: 'Completed', es: 'Completado' }, stOpen: { en: 'Play', es: 'Jugar' },
-  stLocked: { en: 'Locked', es: 'Bloqueado' }, stFinale: { en: '🔒 Finish every chapter · {n}/{m}', es: '🔒 Termina todos los capítulos · {n}/{m}' },
-  finaleNext: { en: 'Borikén Libre opens when every chapter is done: {n} of {m} so far.', es: 'Borikén Libre se abre cuando termines todos los capítulos: llevas {n} de {m}.' }, stDev: { en: 'In development', es: 'En desarrollo' }, stView: { en: 'View', es: 'Ver' },
+  stLocked: { en: 'Locked', es: 'Bloqueado' }, stBoss: { en: '🔒 Finish every chapter · {n}/{m}', es: '🔒 Termina todos los capítulos · {n}/{m}' },
+  bossNext: { en: 'The Ghost of Colón waits until every chapter is done: {n} of {m} so far.', es: 'El fantasma de Colón espera hasta que termines todos los capítulos: llevas {n} de {m}.' },
+  stFinale: { en: '🔒 Finish every chapter · {n}/{m}', es: '🔒 Termina todos los capítulos · {n}/{m}' },
+  finaleNext: { en: 'Borikén Libre opens when every chapter, and the Ghost of Colón, is done: {n} of {m} so far.', es: 'Borikén Libre se abre cuando termines todos los capítulos y el fantasma de Colón: llevas {n} de {m}.' }, stDev: { en: 'In development', es: 'En desarrollo' }, stView: { en: 'View', es: 'Ver' },
   diaspora: { en: 'Diaspora', es: 'Diáspora' }, memoria: { en: 'Memoria', es: 'Memoria' },
   prelude: { en: 'Prelude', es: 'Preludio' }, preludeHead: { en: 'PRELUDE', es: 'PRELUDIO' },
   cont: { en: 'Continue', es: 'Continuar' }, skip: { en: 'Skip', es: 'Saltar' },
@@ -213,13 +215,17 @@ const chapters = [], stages = {};
 const built = ch => !!stages[ch.id];
 const isDone = ch => !!Save.data.done[ch.id];
 const UNLOCK_ALL = window.RETRO_UNLOCK || new URLSearchParams(location.search).get('unlock') === '1';
-// Every chapter is open from the start, so players can jump around; the finale opens only when every other chapter is done.
-const FINALE = 'libre';
-const finaleProgress = () => { const others = chapters.filter(c => c.id !== FINALE && built(c)); return { n: others.filter(isDone).length, m: others.length }; };
+// Every chapter is open from the start, so players can jump around, except the last two, which stay locked in order:
+// the Ghost of Colón (the final boss) opens when every other chapter but the finale is done, and the finale,
+// Borikén Libre, opens when everything else is done, the Ghost of Colón included.
+const FINALE = 'libre', BOSS = 'fantasma';
+const GATES = { [BOSS]: [BOSS, FINALE], [FINALE]: [FINALE] };   // a locked chapter, and what doesn't count toward opening it
+const gateProgress = id => { const skip = GATES[id] || [id]; const others = chapters.filter(c => !skip.includes(c.id) && built(c)); return { n: others.filter(isDone).length, m: others.length }; };
+const finaleProgress = () => gateProgress(FINALE);
 function isOpen(ch) {
   if (!built(ch)) return false;
-  if (UNLOCK_ALL || ch.id !== FINALE) return true;
-  const p = finaleProgress(); return p.n >= p.m;
+  if (UNLOCK_ALL || !GATES[ch.id]) return true;
+  const p = gateProgress(ch.id); return p.n >= p.m;
 }
 const chapterById = id => chapters.find(c => c.id === id);
 const nextChapter = ch => chapters[chapters.indexOf(ch) + 1] || null;
@@ -1851,8 +1857,7 @@ function showChapters() {
   chapters.forEach((ch, i) => {
     const st = isDone(ch) ? 'done' : isOpen(ch) ? 'open' : built(ch) ? 'locked' : 'dev';
     const def = built(ch) ? stageDef(ch.id) : null, interlude = def && def.interlude, memoria = def && def.memoria;
-    const fp = finaleProgress();
-    const label = st === 'locked' && ch.id === FINALE ? ui('stFinale', fp) : ui({ done: 'stDone', open: interlude ? 'stView' : 'stOpen', locked: 'stLocked', dev: 'stDev' }[st]);
+    const label = st === 'locked' && GATES[ch.id] ? ui(ch.id === BOSS ? 'stBoss' : 'stFinale', gateProgress(ch.id)) : ui({ done: 'stDone', open: interlude ? 'stView' : 'stOpen', locked: 'stLocked', dev: 'stDev' }[st]);
     const [x, y] = chapterXY(ch);
     const pin = document.createElement('button');
     pin.className = 'pin is-' + st + (memoria ? ' is-memoria' : ''); pin.textContent = i + 1; pin.type = 'button';
@@ -2143,7 +2148,7 @@ function showHistory() {
     if (!S.interlude) add('p', 'sub', ui('stats', { t: `${Math.floor(elapsed / 60)}:${String(Math.floor(elapsed % 60)).padStart(2, '0')}`, k: kills }));
     const nxName = nx ? t(nx.title) + (nx.year ? ', ' + nx.year : '') : '';
     const ready = nx && built(nx) && isOpen(nx);
-    if (nx && !ready) add('p', 'note', nx.id === FINALE && built(nx) ? ui('finaleNext', finaleProgress()) : ui('nextDev', { x: nxName }));
+    if (nx && !ready) add('p', 'note', GATES[nx.id] && built(nx) ? ui(nx.id === BOSS ? 'bossNext' : 'finaleNext', gateProgress(nx.id)) : ui('nextDev', { x: nxName }));
     const row = add('div', 'btnrow', '');
     if (ready) {
       const b = document.createElement('button'); b.className = 'go'; b.textContent = `${ui('next')}: ${nxName}`;
