@@ -14,15 +14,75 @@ function houseTex(v, solar) {
   if (solar) { r('#2a4a8a', 0, 0, 32, 6); for (let x = 1; x < 32; x += 5) r('#5a8ae0', x, 1, 4, 2); r('#c8ccd0', 0, 5, 32, 1); } else r('#a8acb0', 0, 0, 32, 6);
   r('#3a2e22', 12, 16, 8, 16); r('#ffe8a0', 3, 14, 6, 6); r('#ffe8a0', 23, 14, 6, 6); return tex(c);
 }
-// the school's wall: a mural of the people of this game, and the flag
-function muralTex() {
-  const c = cv(64, 32), g = c.getContext('2d'), r = R(g);
-  r('#f3e8c8', 0, 0, 64, 32); r('#e8a050', 0, 22, 64, 10);
-  const sky = ['#5aa8e0', '#88c0e8', '#f0c878']; for (let y = 0; y < 22; y++) r(sky[Math.floor(y / 8)], 2, y + 2, 60, 1);
-  for (let k = 0; k < 9; k++) { const x = 5 + k * 6.5, col = ['#3a2a22', '#5a3a24', '#2a2a3a', '#4a2e1e'][k % 4]; r(col, x, 12, 4, 9); r(col, x + .5, 8, 3, 4); if (k % 3 === 0) r(col, x - 1, 7, 6, 1); }
-  for (let y = 0; y < 6; y++) { r(y % 2 ? '#f3efe4' : '#c8302a', 46, 3 + y, 12, 1); } g.fillStyle = '#5aa8e0'; g.beginPath(); g.moveTo(46, 3); g.lineTo(51, 6); g.lineTo(46, 9); g.closePath(); g.fill();
-  r('#1a1a1a', 0, 0, 64, 1); r('#1a1a1a', 0, 31, 64, 1);
-  g.fillStyle = '#1a1a1a'; g.font = 'bold 5px monospace'; g.fillText('ESCUELA', 22, 30); return tex(c);
+// The school's mural: one painting across the whole east wall, in a community-mural style. The people of this game,
+// each with what identifies them, their names below. Flags drawn exactly: the Puerto Rican flag (five stripes, red first
+// and last, a light blue triangle with a white star) and the flag of Lares (a centered white cross, blue above, red below,
+// a white star in the upper corner by the staff).
+function star(g, cx, cy, r, col) { g.fillStyle = col; g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, d = k % 2 ? r * .4 : r; g.lineTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d); } g.closePath(); g.fill(); }
+function prFlag(g, x, y, w, h) {
+  for (let k = 0; k < 5; k++) { g.fillStyle = k % 2 ? '#f3efe4' : '#c8302a'; g.fillRect(x, y + k * h / 5, w, h / 5 + .4); }
+  g.fillStyle = '#5aa8e0'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w * .45, y + h / 2); g.lineTo(x, y + h); g.closePath(); g.fill();
+  star(g, x + w * .15, y + h / 2, h * .2, '#f3efe4');
+}
+function laresFlag(g, x, y, w, h) {
+  const cw = Math.max(2, h * .16);
+  g.fillStyle = '#2f5fb8'; g.fillRect(x, y, w, h / 2); g.fillStyle = '#c8302a'; g.fillRect(x, y + h / 2, w, h / 2);
+  g.fillStyle = '#f3efe4'; g.fillRect(x + w / 2 - cw / 2, y, cw, h); g.fillRect(x, y + h / 2 - cw / 2, w, cw);
+  star(g, x + w * .25, y + h * .25, h * .14, '#f3efe4');
+}
+function muralCanvas() {
+  const W = 512, H = 168, c = cv(W, H), g = c.getContext('2d'), r = R(g);
+  // the sky at sunrise, the mountains, the sea
+  for (let y = 0; y < 110; y++) { const k = y / 110; r(`rgb(${Math.round(250 - k * 90)},${Math.round(200 - k * 40)},${Math.round(130 + k * 90)})`, 0, y, W, 1); }
+  g.fillStyle = '#f8d878'; g.beginPath(); g.arc(256, 104, 26, Math.PI, 0); g.fill();
+  for (let x = 0; x < W; x++) { const t = 78 + 12 * Math.sin(x / 40) + 6 * Math.sin(x / 13); r('#4a8a5a', x, t, 1, 110 - t); }
+  r('#3a9ac0', 0, 104, W, 8); r('#d8c89a', 0, 112, W, 30);
+  r('#f3e8c8', 2, 142, W - 4, 24); r('#c8302a', 2, 142, W - 4, 2);   // the band for the names
+  // the figures: each a standing person, about 80 px tall, feet at y 138
+  const skin = { a: '#8a5a3a', b: '#c8946a', c: '#6b4226', d: '#a87850' };
+  const body = (x, shirt, pants, sk, opts = {}) => {
+    if (opts.dress) { g.fillStyle = opts.dress; g.beginPath(); g.moveTo(x - 9, 84); g.lineTo(x + 9, 84); g.lineTo(x + 14, 138); g.lineTo(x - 14, 138); g.closePath(); g.fill(); }
+    else { r(pants, x - 8, 108, 7, 30); r(pants, x + 1, 108, 7, 30); }
+    r(shirt, x - 10, 80, 20, opts.dress ? 12 : 30); r(shirt, x - 14, 82, 5, 22); r(shirt, x + 9, 82, 5, 22);
+    r(sk, x - 14, 104, 5, 5); r(sk, x + 9, 104, 5, 5);
+    r(sk, x - 6, 64, 12, 15); r('#1a1a1a', x - 4, 69, 2, 2); r('#1a1a1a', x + 2, 69, 2, 2); r('#5a2a1a', x - 2, 75, 4, 1);
+  };
+  const label = (x, txt) => { g.fillStyle = '#1a1a1a'; g.font = 'bold 8px monospace'; g.textAlign = 'center'; const words = txt.split(' '); if (txt.length > 13 && words.length > 1) { const h = Math.ceil(words.length / 2); g.fillText(words.slice(0, h).join(' '), x, 153); g.fillText(words.slice(h).join(' '), x, 162); } else g.fillText(txt, x, 158); };
+  // 1. Agüeybaná II: a Taíno cacique, feathers, a gold guanín on his chest, a spear
+  { const x = 34; r('#6b4a2e', x + 16, 40, 2, 98); g.fillStyle = '#d8d0c0'; g.beginPath(); g.moveTo(x + 17, 30); g.lineTo(x + 14, 42); g.lineTo(x + 20, 42); g.closePath(); g.fill();
+    r(skin.c, x - 8, 108, 7, 30); r(skin.c, x + 1, 108, 7, 30); r(skin.c, x - 10, 80, 20, 28); r('#e8d8b0', x - 10, 104, 20, 8); r(skin.c, x - 14, 82, 5, 24); r(skin.c, x + 9, 82, 5, 22);
+    r(skin.c, x - 6, 64, 12, 15); r('#1a1a1a', x - 4, 69, 2, 2); r('#1a1a1a', x + 2, 69, 2, 2); r('#141010', x - 7, 61, 14, 5);
+    ['#c8302a', '#e8c040', '#2f8a5a', '#5aa8e0', '#c8302a', '#e8c040', '#2f8a5a'].forEach((col, k) => r(col, x - 10 + k * 3, 48 + Math.abs(k - 3) * 3, 3, 14 - Math.abs(k - 3) * 3));
+    g.fillStyle = '#e8b830'; g.beginPath(); g.arc(x, 90, 4, 0, 7); g.fill(); label(x, 'AGÜEYBANÁ II'); }
+  // 2. Mariana Bracetti: long braids, a long dress, the flag of Lares that she sewed
+  { const x = 96; r('#6b4a2e', x + 15, 34, 2, 104); laresFlag(g, x + 17, 34, 34, 22);
+    body(x, '#f3efe4', '', skin.b, { dress: '#2a3a6a' }); r('#141010', x - 7, 60, 14, 7); r('#141010', x - 8, 64, 3, 26); r('#141010', x + 5, 64, 3, 26); label(x, 'MARIANA BRACETTI'); }
+  // 3. Pedro Albizu Campos: a dark suit, white shirt, bow tie, mustache, his hat raised
+  { const x = 166; body(x, '#1e2230', '#1e2230', skin.d); r('#f3efe4', x - 3, 80, 6, 12); r('#141010', x - 4, 80, 8, 3); r('#141010', x - 4, 73, 8, 2); r('#141010', x - 6, 60, 12, 5);
+    r('#1e2230', x + 9, 60, 5, 24); r('#1e2230', x + 4, 52, 16, 3); r('#1e2230', x + 7, 46, 10, 6); label(x, 'PEDRO ALBIZU CAMPOS'); }
+  // 4. Blanca Canales: a 1950s dress, hair in a bun, raising the Puerto Rican flag in Jayuya
+  { const x = 232; r('#6b4a2e', x + 15, 30, 2, 108); prFlag(g, x + 17, 30, 34, 22);
+    body(x, '#5a4a7a', '', skin.b, { dress: '#5a4a7a' }); r('#f3efe4', x - 5, 80, 10, 4); r('#2a1a14', x - 7, 60, 14, 6); r('#2a1a14', x + 4, 58, 6, 6); r(skin.b, x + 9, 60, 5, 22); label(x, 'BLANCA CANALES'); }
+  // 5. Lolita Lebrón: a dark coat, a white scarf, the flag in her hand
+  { const x = 296; body(x, '#1a1a22', '#1a1a22', skin.b); r('#f3efe4', x - 6, 78, 12, 6); r('#141010', x - 7, 60, 14, 6); r('#141010', x - 8, 63, 3, 10);
+    r('#6b4a2e', x + 12, 66, 2, 40); prFlag(g, x + 14, 66, 24, 16); label(x, 'LOLITA LEBRÓN'); }
+  // 6. The Young Lords: two in purple berets, one with a fist raised
+  { const x = 364; [[x - 12, '#3a3a44', '#2a2a30', skin.a], [x + 12, '#f3efe4', '#2a3a5a', skin.c]].forEach(([px, sh, pa, sk], k) => {
+      body(px, sh, pa, sk); r('#6a2a8a', px - 8, 59, 16, 6); r('#6a2a8a', px + 4, 56, 6, 4); });
+    r('#f3efe4', x + 21, 56, 5, 26); r(skin.c, x + 20, 50, 7, 7); label(x, 'THE YOUNG LORDS'); }
+  // 7. A fisherman of Vieques: a straw hat, a cast net, his yola beside him
+  { const x = 432; r('#f3efe4', x + 12, 126, 30, 7); r('#c8302a', x + 12, 131, 30, 3); r('#5aa8e0', x + 15, 127, 6, 3);
+    body(x, '#5a8aa8', '#3a3a44', skin.a); r('#e8d890', x - 10, 60, 20, 3); r('#e8d890', x - 6, 55, 12, 6);
+    g.strokeStyle = '#d8d0c0'; g.lineWidth = 1; for (let k = 0; k < 5; k++) { g.beginPath(); g.moveTo(x - 14, 92); g.lineTo(x - 30 + k * 6, 132); g.stroke(); } label(x, 'VIEQUES'); }
+  // 8. A jíbaro: the pava, a white shirt, the machete
+  { const x = 488; body(x, '#f3efe4', '#6a5a44', skin.d); r('#e8d890', x - 12, 60, 24, 3); r('#e8d890', x - 6, 53, 12, 8); r('#8a6a3a', x - 6, 58, 12, 2);
+    g.save(); g.translate(x - 16, 108); g.rotate(.5); r('#3a2410', -1, 0, 3, 6); r('#b8bec4', -1, -24, 3, 24); g.restore(); g.textAlign = 'center'; label(x - 6, 'EL JÍBARO'); }
+  // the mural's frame
+  r('#1a1a1a', 0, 0, W, 2); r('#1a1a1a', 0, H - 2, W, 2); r('#1a1a1a', 0, 0, 2, H); r('#1a1a1a', W - 2, 0, 2, H);
+  // the words across the sky
+  g.font = 'bold 14px monospace'; g.textAlign = 'center';
+  g.fillStyle = '#f3efe4'; g.fillText('¡PRESENTES!', W / 2 + 1, 22); g.fillStyle = '#c8302a'; g.fillText('¡PRESENTES!', W / 2, 21);
+  return c;
 }
 function personTex(p) {
   const c = cv(32, 48), g = c.getContext('2d'), r = R(g), skin = p.skin || '#8a5a3a';
@@ -80,7 +140,7 @@ return {
       // the beach and the sea
       G.rect(1, 47, 28, 50, 's'); G.rect(1, 51, 28, 54, 'w');
     },
-    wallKey(x, y, di, G) { const ch = G.grid[y][x]; if (ch === 'H') return 'H_' + ((x * 3 + y) % 4); if (ch === 'S') return (di === 1 || di === 3) && x === 4 ? 'S_m' : 'S_0'; return ch + '_0'; },
+    wallKey(x, y, di, G) { const ch = G.grid[y][x]; if (ch === 'H') return 'H_' + ((x * 3 + y) % 4); return ch + '_0'; },
     floor(g, ch, px, py, T) {
       const r = R(g);
       if (ch === 'd') { r('#9a7a54', px, py, T, T); speckle(g, T, T, '#9a7a54', 8, .12, px, py); }
@@ -95,7 +155,7 @@ return {
     const T = {};
     for (let v = 0; v < 4; v++) T['H_' + v] = houseTex(v, true);
     T.S_0 = (() => { const c = cv(32, 32), g = c.getContext('2d'), r = R(g); r('#f3e8c8', 0, 0, 32, 32); r('#e8a050', 0, 24, 32, 8); r('#5aa8e0', 6, 8, 8, 8); r('#5aa8e0', 18, 8, 8, 8); return tex(c); })();
-    T.S_m = muralTex(); T.X_0 = T.H_0; T.K_0 = T.H_1;
+    T.X_0 = T.H_0; T.K_0 = T.H_1;
     { const c = cv(24, 40), g = c.getContext('2d'), r = R(g); r('#6a5a3a', 11, 14, 3, 26); g.fillStyle = '#4a9a3a'; for (let k = 0; k < 5; k++) { g.save(); g.translate(12, 14); g.rotate(-1.3 + k * .65); g.fillRect(0, -2, 12, 4); g.restore(); } r('#e8d040', 15, 18, 4, 6); T.platano = tex(c); }
     { const c = cv(16, 20), g = c.getContext('2d'); for (let i = 0; i < 18; i++) { g.fillStyle = i % 5 ? '#2a6a2a' : '#c8302a'; g.fillRect(2 + rnd() * 12, 2 + rnd() * 16, 3, 3); } T.cafe = tex(c); }
     { const c = cv(48, 16), g = c.getContext('2d'), r = R(g); r('#f3efe4', 2, 6, 44, 6); r('#c8302a', 2, 10, 44, 3); r('#5aa8e0', 6, 4, 4, 2); r('#6b4a2e', 22, 0, 2, 6); T.yola = tex(c); }
@@ -112,8 +172,10 @@ return {
   ],
   npcs: [],
   setup(api) {
+    { const m = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 1.6), new THREE.MeshBasicMaterial({ map: U.tex(muralCanvas()) }));
+      m.position.set(5.02, .82, 37.5); m.rotation.y = Math.PI / 2; api.scene.add(m); }
     // the people of the dawn: neighbors in the town, a jíbaro in the farm, children at the school, fishermen at the shore
-    [['n1', 9, 15.6], ['n5', 6.2, 20.4], ['n0', 21, 27.4], ['n2', 6.6, 36.2], ['n3', 7.4, 38.2], ['n4', 14, 47.6], ['n5', 20, 47.8]]
+    [['n1', 9, 15.6], ['n5', 6.2, 20.4], ['n0', 21, 27.4], ['n2', 6.0, 34.6], ['n3', 6.0, 40.4], ['n4', 14, 47.6], ['n5', 20, 47.8]]
       .forEach(([k, x, z]) => api.makeSprite(api.wallTex(k), k === 'n2' || k === 'n3' ? .6 : .7, k === 'n2' || k === 'n3' ? .8 : 1.05, x, z));
   },
 

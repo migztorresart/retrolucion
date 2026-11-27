@@ -822,6 +822,9 @@ addEventListener('error', e => showError(`${e.message} @ ${(e.filename || '').sp
 function safe(fn, label) { try { fn(); } catch (err) { showError(`${label}: ${err && err.message}`); } }
 // pointer, touch, mouse and key events: iPhone Safari doesn't always deliver one kind for a tap on plain text
 const TAP_EVENTS = ['pointerdown', 'touchend', 'mousedown', 'click', 'keydown'];
+// A phone or mouse sends several events for a single tap (touch, pointer, mouse, click). For screens that stay open
+// across taps (the slideshow, the credits), accept one tap at a time and ignore the rest of the same tap.
+function oneTap(fn, gap = 500) { let last = 0; return () => { const now = performance.now(); if (now - last < gap) return; last = now; fn(); }; }
 function onAnyTap(fn, delay = 450) {
   let done = false;
   const h = e => {
@@ -2095,7 +2098,8 @@ function showSlideshow(list, onEnd) {
   state = 'still'; only('still'); refreshScreen = null;
   const c = $('stillArt'), ctx = c.getContext('2d'), hint = $('stillHint');
   let i = -1, timer = null, over = false;
-  const finish = () => { if (over) return; over = true; clearTimeout(timer); TAP_EVENTS.forEach(ev => removeEventListener(ev, next, true)); onEnd(); };
+  const finish = () => { if (over) return; over = true; clearTimeout(timer); TAP_EVENTS.forEach(ev => removeEventListener(ev, tapNext, true)); onEnd(); };
+  const tapNext = oneTap(() => next(), 600);
   function next() {
     clearTimeout(timer); i++;
     if (i >= list.length) return finish();
@@ -2111,7 +2115,7 @@ function showSlideshow(list, onEnd) {
     timer = setTimeout(next, (sl.seconds || 4.5) * 1000);
   }
   hint.style.opacity = .75;
-  setTimeout(() => { if (over) return; TAP_EVENTS.forEach(ev => addEventListener(ev, next, true)); }, 400);
+  setTimeout(() => { if (over) return; TAP_EVENTS.forEach(ev => addEventListener(ev, tapNext, true)); }, 400);
   next();
 }
 // The closing credits: they scroll up, then stop on the black-and-white flag. A tap skips ahead; at the end a tap returns.
@@ -2138,11 +2142,11 @@ function showCredits(C, onEnd) {
   let finished = false;
   const done = () => { finished = true; roll.classList.remove('roll'); roll.classList.add('rest'); hint.style.opacity = .8; };
   roll.addEventListener('animationend', done, { once: true });
-  const tap = () => {
+  const tap = oneTap(() => {
     if (!finished) { done(); return; }
     TAP_EVENTS.forEach(ev => removeEventListener(ev, tap, true));
     el.hidden = true; roll.classList.remove('rest'); onEnd();
-  };
+  }, 700);
   setTimeout(() => { TAP_EVENTS.forEach(ev => addEventListener(ev, tap, true)); }, 800);
 }
 function showHistory() {
