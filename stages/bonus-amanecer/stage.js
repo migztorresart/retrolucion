@@ -43,8 +43,8 @@ function muralCanvas() {
   const body = (x, shirt, pants, sk, opts = {}) => {
     if (opts.dress) { g.fillStyle = opts.dress; g.beginPath(); g.moveTo(x - 9, 84); g.lineTo(x + 9, 84); g.lineTo(x + 14, 138); g.lineTo(x - 14, 138); g.closePath(); g.fill(); }
     else { r(pants, x - 8, 108, 7, 30); r(pants, x + 1, 108, 7, 30); }
-    r(shirt, x - 10, 80, 20, opts.dress ? 12 : 30); r(shirt, x - 14, 82, 5, 22); r(shirt, x + 9, 82, 5, 22);
-    r(sk, x - 14, 104, 5, 5); r(sk, x + 9, 104, 5, 5);
+    r(shirt, x - 10, 80, 20, opts.dress ? 12 : 30); r(shirt, x - 14, 82, 5, 22); r(sk, x - 14, 104, 5, 5);
+    if (!opts.raise) { r(shirt, x + 9, 82, 5, 22); r(sk, x + 9, 104, 5, 5); }   // a raised arm is drawn by the figure itself
     r(sk, x - 6, 64, 12, 15); r('#1a1a1a', x - 4, 69, 2, 2); r('#1a1a1a', x + 2, 69, 2, 2); r('#5a2a1a', x - 2, 75, 4, 1);
   };
   const label = (x, txt) => { g.fillStyle = '#1a1a1a'; g.font = 'bold 8px monospace'; g.textAlign = 'center'; const words = txt.split(' '); if (txt.length > 13 && words.length > 1) { const h = Math.ceil(words.length / 2); g.fillText(words.slice(0, h).join(' '), x, 153); g.fillText(words.slice(h).join(' '), x, 162); } else g.fillText(txt, x, 158); };
@@ -58,8 +58,11 @@ function muralCanvas() {
   { const x = 96; r('#6b4a2e', x + 15, 34, 2, 104); laresFlag(g, x + 17, 34, 34, 22);
     body(x, '#f3efe4', '', skin.b, { dress: '#2a3a6a' }); r('#141010', x - 7, 60, 14, 7); r('#141010', x - 8, 64, 3, 26); r('#141010', x + 5, 64, 3, 26); label(x, 'MARIANA BRACETTI'); }
   // 3. Pedro Albizu Campos: a dark suit, white shirt, bow tie, mustache, his hat raised
-  { const x = 166; body(x, '#1e2230', '#1e2230', skin.d); r('#f3efe4', x - 3, 80, 6, 12); r('#141010', x - 4, 80, 8, 3); r('#141010', x - 4, 73, 8, 2); r('#141010', x - 6, 60, 12, 5);
-    r('#1e2230', x + 9, 60, 5, 24); r('#1e2230', x + 4, 52, 16, 3); r('#1e2230', x + 7, 46, 10, 6); label(x, 'PEDRO ALBIZU CAMPOS'); }
+  { const x = 166; body(x, '#1e2230', '#1e2230', skin.d, { raise: true }); r('#f3efe4', x - 3, 80, 6, 12); r('#141010', x - 4, 80, 8, 3); r('#141010', x - 4, 73, 8, 2); r('#141010', x - 6, 60, 12, 5);
+    r('#1e2230', x + 9, 58, 5, 26);                                         // the sleeve, from the shoulder up
+    r(skin.d, x + 9, 53, 5, 5);                                             // the hand
+    r('#1e2230', x + 3, 50, 17, 3); r('#1e2230', x + 6, 43, 11, 7); r('#5a1a1a', x + 6, 48, 11, 1);   // the hat, held up by its brim
+    label(x, 'PEDRO ALBIZU CAMPOS'); }
   // 4. Blanca Canales: a 1950s dress, hair in a bun, raising the Puerto Rican flag in Jayuya
   { const x = 232; r('#6b4a2e', x + 15, 30, 2, 108); prFlag(g, x + 17, 30, 34, 22);
     body(x, '#5a4a7a', '', skin.b, { dress: '#5a4a7a' }); r('#f3efe4', x - 5, 80, 10, 4); r('#2a1a14', x - 7, 60, 14, 6); r('#2a1a14', x + 4, 58, 6, 6); r(skin.b, x + 9, 60, 5, 22); label(x, 'BLANCA CANALES'); }
