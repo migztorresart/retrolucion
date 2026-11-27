@@ -113,6 +113,9 @@ const UI = {
   iosTitle: { en: 'Install on iPhone or iPad', es: 'Instalar en iPhone o iPad' }, iosSub: { en: 'In Safari, two taps', es: 'En Safari, dos toques' },
   iosText: { en: '1. Tap the Share button (the square with the arrow pointing up), at the bottom or top of Safari.\n2. Scroll down and tap "Add to Home Screen," then "Add."\nRetrolución appears on your home screen with its flag icon, opens full screen, and plays even without internet once you have visited.',
     es: '1. Toca el botón Compartir (el cuadrado con la flecha hacia arriba), abajo o arriba en Safari.\n2. Baja y toca "Agregar a pantalla de inicio", y después "Agregar".\nRetrolución aparece en tu pantalla de inicio con su ícono de bandera, abre en pantalla completa y se juega aun sin internet después de tu primera visita.' },
+  menuHead: { en: 'PAUSED', es: 'PAUSA' }, resume: { en: 'Resume ▶', es: 'Seguir ▶' }, restart: { en: 'Restart chapter', es: 'Reiniciar capítulo' },
+  toTitle: { en: 'Main menu', es: 'Menú principal' }, menuBtn: { en: 'Menu', es: 'Menú' },
+  menuNote: { en: 'Leaving a chapter keeps everything you have finished.', es: 'Salir de un capítulo no borra nada de lo que ya terminaste.' },
   play: { en: 'Play', es: 'Jugar' }, newGame: { en: 'New game', es: 'Juego nuevo' }, loadGame: { en: 'Load saved game', es: 'Cargar juego guardado' }, continue: { en: 'Continue', es: 'Continuar' },
   chapters: { en: 'Chapters', es: 'Capítulos' }, back: { en: 'Back', es: 'Volver' }, archive: { en: 'Archive', es: 'Archivo' },
   chapHead: { en: 'CHAPTERS', es: 'CAPÍTULOS' }, archHead: { en: 'ARCHIVE', es: 'ARCHIVO' },
@@ -961,6 +964,8 @@ function bindInput() {
       if (e.code === 'KeyQ') switchWeapon();
       const num = { Digit1: 0, Digit2: 1, Digit3: 2 }[e.code]; if (num != null) switchWeapon(num);
     }
+    if (e.code === 'KeyP' && !e.repeat && (state === 'play' || state === 'map' || state === 'menu')) { state === 'menu' ? closeMenu() : openMenu(); return; }
+    if (e.code === 'Escape' && state === 'menu') { closeMenu(); return; }
     if (e.code === 'KeyH' && !e.repeat && (state === 'play' || state === 'guide')) { state === 'guide' ? closeGuide() : openGuide(); return; }
     if (e.code === 'KeyM' && !e.repeat && (state === 'play' || state === 'map')) { state === 'map' ? closeMap() : openMap(); return; }
     if (e.code === 'Space' && state === 'play') { firing = true; if (!e.repeat) actQueued = true; e.preventDefault(); }
@@ -1190,7 +1195,7 @@ function openMap() {
     $('mapTitle').innerHTML = o ? `<b>${t(o.text)}</b><br><small>${sub || ''}</small>` : ''; }
   $('mapLegend').innerHTML = [['you', '▲', '#f3efe4'], ['goal', '★', '#c8302a'], ['done', '✓', '#3aa84a'], ['pick', '■', '#e8c040'], ['drop', '■', '#3d9ad6'], ['work', '■', '#e0733c'], ['people', '●', '#f3efe4'], ['photo', '●', '#4ab45a']]
     .map(([key, sym, col]) => `<span><b style="color:${col}">${sym}</b> ${ui('map_' + key)}</span>`).join('');
-  $('mapClose').textContent = ui('mapBack');
+  $('mapClose').textContent = ui('mapBack'); $('mapMenu').textContent = ui('menuBtn');
   el.hidden = false;
 }
 function closeMap() { if (state !== 'map') return; $('mapView').hidden = true; state = mapPrev || 'play'; mapPrev = null; relock(); }
@@ -1290,6 +1295,23 @@ function showCard(C) {
   $('cardHint').textContent = ui('tapContinue'); el.hidden = false; cardDone = C.onClose || null;
   const close = () => { TAP_EVENTS.forEach(ev => removeEventListener(ev, close, true)); el.hidden = true; if (state === 'card') state = cardPrev || 'play'; cardPrev = null; const f = cardDone; cardDone = null; if (f) f(); relock(); };
   setTimeout(() => { TAP_EVENTS.forEach(ev => addEventListener(ev, close, true)); }, 450);
+}
+// The pause menu: from play (the II button, P, the Menu button on the Paused screen or the map). Resume, restart the
+// chapter, or leave it for the chapter list or the title. Leaving changes nothing that was saved.
+function openMenu() {
+  if (state === 'map') { $('mapView').hidden = true; state = 'play'; }
+  if (state !== 'play') return;
+  state = 'menu'; firing = false; for (const kk in keys) keys[kk] = false; if (document.pointerLockElement) document.exitPointerLock();
+  $('pause').hidden = true;
+  $('menuTitle').innerHTML = ''; $('menuTitle').appendChild(pixelText(ui('menuHead'), '#f3e7c9', '#c8372d'));
+  $('mResume').textContent = ui('resume'); $('mRestart').textContent = ui('restart'); $('mChapters').textContent = ui('chapters'); $('mTitle').textContent = ui('toTitle'); $('menuNote').textContent = ui('menuNote');
+  $('menu').hidden = false;
+}
+function closeMenu() { if (state !== 'menu') return; $('menu').hidden = true; state = 'play'; relock(); }
+function leaveChapter(then) {
+  $('menu').hidden = true; state = 'left'; firing = false; setPlayUI(false);
+  if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
+  then(); playMusic(S0.titleMusic);
 }
 let guidePrev = null;
 function openGuide() {
@@ -2203,6 +2225,15 @@ function boot(opts = {}) {
   $('hintBtn').addEventListener('click', e => { e.stopPropagation(); openGuide(); });
   addEventListener('keydown', e => { if (e.code === 'Escape' && state === 'guide') closeGuide(); });
   $('mapBtn').addEventListener('click', e => { e.stopPropagation(); openMap(); });
+  $('menuBtn').addEventListener('click', e => { e.stopPropagation(); e.currentTarget.blur(); openMenu(); });
+  $('menuBtn').addEventListener('touchstart', e => { e.stopPropagation(); }, { passive: true });
+  $('pauseMenu').addEventListener('click', e => { e.stopPropagation(); openMenu(); });
+  $('mapMenu').addEventListener('click', e => { e.stopPropagation(); openMenu(); });
+  $('mResume').addEventListener('click', e => { e.stopPropagation(); closeMenu(); });
+  $('mRestart').addEventListener('click', e => { e.stopPropagation(); $('menu').hidden = true; state = 'play'; resetRun(); updateWeaponLabel(); startPlay(); });
+  $('mChapters').addEventListener('click', e => { e.stopPropagation(); leaveChapter(showChapters); });
+  $('mTitle').addEventListener('click', e => { e.stopPropagation(); leaveChapter(showTitle); });
+  ['menu', 'pauseMenu'].forEach(id => $(id).addEventListener('touchstart', e => e.stopPropagation(), { passive: true }));
   $('mapBtn').addEventListener('touchstart', e => { e.stopPropagation(); }, { passive: true });
   $('mapView').addEventListener('click', e => { e.stopPropagation(); closeMap(); });
   addEventListener('keydown', e => { if (e.code === 'Escape' && state === 'map') closeMap(); });
