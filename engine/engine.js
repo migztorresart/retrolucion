@@ -130,7 +130,12 @@ const UI = {
 // full screen: the whole page, on and off; the buttons hide where the browser can't do it (the iPhone's Safari)
 const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
 const fsOK = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+// On a Mac the browser slides the page into its own Space, an animation of about a second. Any second toggle during
+// that slide would bounce the page straight back out, so toggles are ignored until the switch has settled.
+let fsBusyUntil = 0;
 function toggleFull() {
+  if (performance.now() < fsBusyUntil) return;
+  fsBusyUntil = performance.now() + 1500;
   const d = document.documentElement;
   if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
   else { const req = d.requestFullscreen || d.webkitRequestFullscreen; if (req) { const p = req.call(d); if (p && p.catch) p.catch(() => {}); } }
@@ -778,7 +783,9 @@ function teleport(x, z, yaw) {
 }
 const api = {
   U, toast, playMusic, addEnemy, addFire, makeSprite, P3, teleport, launch: launchVessel,
-  soften: s => soften(s), setCarry: n => { carry = n; }, addAmmo: n => { player.ammo += n; }, get carry() { return carry; },
+  soften: s => soften(s), setCarry: n => { carry = n; },
+  withdraw: tag => enemies.filter(e => e.tag === tag && !e.dead).forEach(e => { e.dead = true; e.gone = true; e.sprite.visible = false; }),
+  tagLeft: tag => enemies.filter(e => e.tag === tag && !e.dead).length, addAmmo: n => { player.ammo += n; }, get carry() { return carry; },
   say: v => toast(t(v)),
   thud: (v = .2) => boom(v, 180, .6),
   fail: reason => { if (state === 'play') { endReason = reason; end('dead'); } },
@@ -934,7 +941,7 @@ function bindInput() {
     b.addEventListener('click', e => { e.stopPropagation(); b.blur(); toggleFull(); });
     b.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
   });
-  ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { fullLabel(); resize(); if (state === 'play') setTimeout(relock, 120); }));
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { fsBusyUntil = Math.max(fsBusyUntil, performance.now() + 1000); fullLabel(); resize(); if (state === 'play') setTimeout(relock, 120); }));
   fullLabel();
   document.querySelectorAll('.mute').forEach(b => {
     b.addEventListener('click', e => { e.stopPropagation(); b.blur(); audio(); toggleMusic(); });

@@ -10,10 +10,7 @@ const { U } = api, { rnd, cv, tex, shade, speckle } = U;
 const R = g => (col, x, y, w, h) => { g.fillStyle = col; g.fillRect(x | 0, y | 0, w | 0, h | 0); };
 const SHOP = { x: 12.5, z: 10.5 };
 const RADIO = { id: 'radio', x: 10.2, z: 9.2, count: 1, when: ['radio'], label: { en: 'Turn up the radio', es: 'Sube el radio' } };
-const BENCH = { id: 'banco', x: 9.6, z: 11.6, count: 1, when: ['puerta'], label: { en: 'Drag the waiting bench', es: 'Arrastra el banco de espera' } };
-const CABINET = { id: 'gabinete', x: 15.2, z: 11.4, count: 1, when: ['puerta'], label: { en: 'Drag the towel cabinet', es: 'Arrastra el gabinete de toallas' } };
 const DRAWER = { id: 'cajon', x: 15.0, z: 8.8, count: 1, when: ['balas'], label: { en: 'Open the drawer: a box of rounds', es: 'Abre la gaveta: una caja de balas' } };
-const DOORSPOTS = [{ id: 'd1', x: 12.6, z: 12.4 }, { id: 'd2', x: 13.4, z: 12.4 }];
 const COUNTER = { x: 12, z: 8.7 };
 // the announcer's words, as the live broadcast carried them to the island (paraphrased, not quoted)
 const BROADCAST = [
@@ -25,7 +22,7 @@ const BROADCAST = [
   { en: 'WKAQ: is it possible... reports now say there may be only one man inside.', es: 'WKAQ: ¿será posible... ahora dicen que puede haber un solo hombre adentro.' },
   { en: 'WKAQ: the barbershop is riddled with holes. The firing is slowing...', es: 'WKAQ: la barbería está llena de huecos. Los disparos van bajando...' }
 ];
-let radioOn = false, radioT = 0, radioI = 0, waveT = 0, waves = 0, barricade = [];
+let radioOn = false, radioT = 0, radioI = 0, waveT = 0, waves = 0, barricade = [], ventT = 0;
 
 /* ---------- textures ---------- */
 // the barbershop inside: tiled walls, a long mirror, a photograph of Albizu Campos, a flag
@@ -68,8 +65,7 @@ return {
     es: '31 de octubre de 1950. Salón Boricua, calle Colton esquina Barbosa, Barrio Obrero. Eres Vidal Santiago Díaz, el barbero de Albizu Campos. Cuarenta policías y guardias toman posiciones alrededor de tu barbería; creen que hay un grupo de nacionalistas adentro. Solo estás tú. Sube el radio, después resiste en las ventanas lo más que puedas, moviéndote de una a otra. La isla entera está escuchando.'
   },
   music: { intro: 'radio1950', play: 'radio1950', win: 'lament', lose: 'lament' },
-  loadSpots: [RADIO, BENCH, CABINET, DRAWER], loadMax: 1, loadOne: true, loadRadius: 1.4,
-  placeSpots: DOORSPOTS, placeLabel: { en: 'Push it against the door', es: 'Empújalo contra la puerta' }, placeRadius: 1.1,
+  loadSpots: [RADIO, DRAWER], loadMax: 99, loadOne: true, loadRadius: 1.4,
   sky: { top: '#7a90b0', horizon: '#e8d8b8', ridges: [] },
   fog: { color: '#d0c8b8', near: 8, far: 26 },
 
@@ -146,13 +142,17 @@ return {
     [[11, 16.4, '#1a1a1e'], [19, 12, '#1a1a1e'], [5, 16.2, '#4a5034']].forEach(([x, z, c]) => { P3.box({ x, z, y: .08, w: 1.8, h: .36, d: .8, color: c }); P3.box({ x, z, y: .44, w: 1.0, h: .24, d: .74, color: c === '#4a5034' ? c : '#e8e8e4' }); });
   },
   reset(api) { radioOn = false; radioT = 0; radioI = 0; waveT = 0; waves = 0; barricade.forEach(m => { m.visible = false; }); },
-  onPlace(d, api) { const m = barricade[d.id === 'd1' ? 0 : 1]; if (m) m.visible = true; },
   onLoad(l, api) {
     if (l.id === 'cajon') { api.addAmmo(24); api.setCarry(0); api.say({ en: 'A box of rounds, hidden under the towels. Twenty-four.', es: 'Una caja de balas, escondida debajo de las toallas. Veinticuatro.' }); if (api.objective === 'balas') api.complete(); return; }
     if (l.id !== 'radio') return;
-    radioOn = true; radioT = 1; api.say({ en: 'The radio crackles to life. They\'re talking about you.', es: 'El radio cobra vida con un chisporroteo. Están hablando de ti.' }); },
+    api.setCarry(0); radioOn = true; radioT = 1; api.say({ en: 'The radio crackles to life. They\'re talking about you.', es: 'El radio cobra vida con un chisporroteo. Están hablando de ti.' }); },
   onTick(dt, api) {
     if (radioOn) { radioT -= dt; if (radioT <= 0 && radioI < BROADCAST.length) { radioT = 6.5; api.say(BROADCAST[radioI++]); } }
+    // the first exchange can't stall: if it drags on, or one officer is left hiding out of sight, they pull back
+    if (api.objective === 'ventanas') {
+      ventT += dt; const left = api.tagLeft('primera');
+      if (left > 0 && (ventT > 25 || (left <= 1 && ventT > 14))) { api.withdraw('primera'); api.say({ en: 'They pull back behind the cars to reload.', es: 'Se retiran detrás de los carros para recargar.' }); }
+    }
     if (api.objective === 'siege') {
       waveT -= dt;
       if (waveT <= 0 && waves < 8) { waveT = 3.2; waves++;
@@ -196,15 +196,17 @@ return {
     { id: 'radio', type: 'load', count: 1, target: RADIO,
       text: { en: 'The morning news: turn up the radio', es: 'Las noticias de la mañana: sube el radio' }, sub: { en: 'On the shelf behind the chairs', es: 'En la repisa detrás de las sillas' },
       done: { en: 'Jayuya, Utuado, La Fortaleza. And now cars are stopping on Calle Colton. Bar the door.', es: 'Jayuya, Utuado, La Fortaleza. Y ahora se paran carros en la calle Colton. Atranca la puerta.' } },
-    { id: 'puerta', type: 'place', count: 2, target: DOORSPOTS[0],
-      how: { en: 'Drag the bench and the towel cabinet (E) and push each one against the door (E).', es: 'Arrastra el banco y el gabinete de toallas (E) y empuja cada uno contra la puerta (E).' },
-      text: { en: 'Bar the door', es: 'Atranca la puerta' }, sub: c => ({ en: `${c.placed}/2 against the door`, es: `${c.placed}/2 contra la puerta` }),
+    { id: 'puerta', type: 'hold', press: 8, seconds: 3, target: { x: 13, z: 12.1 }, r: 1.1, pressSound: 'pull', pressLabel: { en: 'Push', es: 'Empuja' },
+      how: { en: 'Stand in the glowing circle at the door and press "Push" again and again: first the bench, then the towel cabinet.', es: 'Párate en el círculo que brilla en la puerta y oprime "Empuja" una y otra vez: primero el banco, después el gabinete de toallas.' },
+      text: { en: 'Bar the door', es: 'Atranca la puerta' }, sub: c => ({ en: c.progress < .5 ? 'Push the bench against the door' : 'Now the towel cabinet', es: c.progress < .5 ? 'Empuja el banco contra la puerta' : 'Ahora el gabinete de toallas' }),
+      onPress(p) { if (barricade[0]) barricade[0].visible = p >= .5; if (barricade[1]) barricade[1].visible = p >= 1; },
       done: { en: 'They think there are many of you in here. The first shots shatter the window glass. Get down!', es: 'Creen que aquí adentro hay muchos. Los primeros tiros rompen el cristal de las ventanas. ¡Al suelo!' },
-      onDone(api) { [[10, 17, 'policia'], [14, 17, 'policia'], [19, 10, 'policia']].forEach(([x, z, t]) => api.addEnemy(x, z, t, 'primera', true)); } },
+      onDone(api) { ventT = 0; [[10, 15, 'policia'], [14, 15, 'policia'], [18, 10, 'policia']].forEach(([x, z, t]) => api.addEnemy(x, z, t, 'primera', true)); } },
     { id: 'suelo', type: 'reach', target: COUNTER, r: .9,
       text: { en: 'Get down behind the counter', es: 'Tírate detrás del mostrador' }, sub: { en: 'Along the back wall, under the mirror', es: 'En la pared del fondo, debajo del espejo' },
       done: { en: 'Glass everywhere. When they stop to reload, answer them from the windows.', es: 'Cristales por todas partes. Cuando paren a recargar, contéstales desde las ventanas.' } },
     { id: 'ventanas', type: 'clear', tag: 'primera', target: { x: 12, z: 12.2 },
+      how: { en: 'Shoot through the windows (Space or click). If they hide, they will pull back on their own.', es: 'Dispara por las ventanas (Espacio o clic). Si se esconden, se retirarán solos.' },
       text: { en: 'Answer from the windows', es: 'Contesta desde las ventanas' }, sub: c => ({ en: `${c.left} in the street. You have few rounds: aim.`, es: `${c.left} en la calle. Te quedan pocas balas: apunta.` }),
       done: { en: 'They pull back behind the cars. You\'re almost out. The box of rounds: in the drawer, under the towels.', es: 'Se retiran detrás de los carros. Casi no te quedan balas. La caja: en la gaveta, debajo de las toallas.' } },
     { id: 'balas', type: 'custom', target: DRAWER,
