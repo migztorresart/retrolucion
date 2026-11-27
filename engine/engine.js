@@ -56,9 +56,30 @@ function pixelText(txt, color, shadow) {
   const w = Math.ceil(m.measureText(txt).width) + 3, h = 19;
   const tmp = cv(w, h), tg = tmp.getContext('2d'); tg.font = m.font; tg.textBaseline = 'top'; tg.fillText(txt, 1, 5);
   const mask = tg.getImageData(0, 0, w, h).data, out = cv(w, h), o = out.getContext('2d');
+  // small type turns an O slightly lopsided, with a stray pixel in its hole that reads as a Q: mirror each O's left half
+  // onto its right so it comes out clean (monospace: every letter sits in a cell of the same width)
+  const bits = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) bits[i] = mask[i * 4 + 3] > 110 ? 1 : 0;
+  { const adv = tg.measureText('M').width;
+    [...txt].forEach((ch, i) => {
+      if (!'OÓ0'.includes(ch)) return;
+      const c0 = Math.floor(1 + i * adv), c1 = Math.min(w, Math.ceil(1 + (i + 1) * adv));
+      
+      let bot = -1; for (let y = h - 1; y >= 0 && bot < 0; y--) for (let x = c0; x < c1; x++) if (bits[y * w + x]) { bot = y; break; }
+      let top = bot; while (top > 0) { let any = false; for (let x = c0; x < c1; x++) if (bits[(top - 1) * w + x]) any = true; if (!any) break; top--; }   // the body, below any accent
+      if (bot < 0) return;
+      let lo = w, hi = -1; for (let y = top; y <= bot; y++) for (let x = c0; x < c1; x++) if (bits[y * w + x]) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+      for (let y = top; y <= bot; y++) for (let x = lo; x <= Math.floor((lo + hi) / 2); x++) bits[y * w + (hi - (x - lo))] = bits[y * w + x];
+    }); }
+  const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && bits[y * w + x] === 1;
+  // which empty pixels lie outside the letters (flooded from the edges); the holes inside O, R, B, D are never reached,
+  // so the drop shadow can't fall into them and turn an O into a Q
+  const outside = new Uint8Array(w * h), q = [];
+  for (let x = 0; x < w; x++) { q.push([x, 0], [x, h - 1]); } for (let y = 0; y < h; y++) { q.push([0, y], [w - 1, y]); }
+  while (q.length) { const [x, y] = q.pop(); if (x < 0 || y < 0 || x >= w || y >= h || outside[y * w + x] || on(x, y)) continue; outside[y * w + x] = 1; q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]); }
+  const free = (x, y) => x >= w || y >= h || on(x, y) || outside[y * w + x];
   for (let pass = 0; pass < 2; pass++) {
     o.fillStyle = pass ? color : shadow;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (mask[(y * w + x) * 4 + 3] > 110) o.fillRect(x + (pass ? 0 : 1), y + (pass ? 0 : 1), 1, 1);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on(x, y) && (pass || free(x + 1, y + 1))) o.fillRect(x + (pass ? 0 : 1), y + (pass ? 0 : 1), 1, 1);
   }
   out.className = 'ptitle'; return out;
 }
@@ -88,6 +109,10 @@ const UI = {
   fullOn: { en: 'Full screen', es: 'Pantalla completa' }, fullOff: { en: 'Exit full screen', es: 'Salir de pantalla completa' },
   lockHint: { en: 'Your mouse now turns your view. Press Esc to get your pointer back.', es: 'Ahora el ratón mueve tu vista. Oprime Esc para recuperar el puntero.' },
   swapHow: { en: 'Q or mouse wheel to swap', es: 'Q o la rueda del ratón para cambiar' },
+  install: { en: 'Install the game', es: 'Instalar el juego' },
+  iosTitle: { en: 'Install on iPhone or iPad', es: 'Instalar en iPhone o iPad' }, iosSub: { en: 'In Safari, two taps', es: 'En Safari, dos toques' },
+  iosText: { en: '1. Tap the Share button (the square with the arrow pointing up), at the bottom or top of Safari.\n2. Scroll down and tap "Add to Home Screen," then "Add."\nRetrolución appears on your home screen with its flag icon, opens full screen, and plays even without internet once you have visited.',
+    es: '1. Toca el botón Compartir (el cuadrado con la flecha hacia arriba), abajo o arriba en Safari.\n2. Baja y toca "Agregar a pantalla de inicio", y después "Agregar".\nRetrolución aparece en tu pantalla de inicio con su ícono de bandera, abre en pantalla completa y se juega aun sin internet después de tu primera visita.' },
   play: { en: 'Play', es: 'Jugar' }, newGame: { en: 'New game', es: 'Juego nuevo' }, loadGame: { en: 'Load saved game', es: 'Cargar juego guardado' }, continue: { en: 'Continue', es: 'Continuar' },
   chapters: { en: 'Chapters', es: 'Capítulos' }, back: { en: 'Back', es: 'Volver' }, archive: { en: 'Archive', es: 'Archivo' },
   chapHead: { en: 'CHAPTERS', es: 'CAPÍTULOS' }, archHead: { en: 'ARCHIVE', es: 'ARCHIVO' },
@@ -141,13 +166,37 @@ function toggleFull() {
   else { const req = d.requestFullscreen || d.webkitRequestFullscreen; if (req) { const p = req.call(d); if (p && p.catch) p.catch(() => {}); } }
 }
 function fullLabel() { document.querySelectorAll('.full, .fsBig').forEach(b => { b.hidden = !fsOK() || (b.classList.contains('fsBig') && isTouch); b.textContent = ui(fsEl() ? 'fullOff' : 'fullOn'); }); }
+// Installing the game: on browsers that can install apps (Chrome, Edge, Android) the button opens the browser's own
+// prompt; on iPhone and iPad, where Apple allows no prompt, it shows how to add the game to the home screen. Hidden once
+// the game runs as an installed app, and in the single-file preview.
+let installEvt = null;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installedApp = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || (matchMedia('(display-mode: fullscreen)').matches && !document.fullscreenElement);
+function installLabel() { const b = $('installBtn'); if (!b) return; b.textContent = ui('install'); b.hidden = !!window.RETRO_PREVIEW || installedApp() || !(installEvt || isIOS()); }
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; installLabel(); });
+addEventListener('appinstalled', () => { installEvt = null; installLabel(); });
+function installGame() {
+  if (installEvt) { const ev = installEvt; ev.prompt(); (ev.userChoice || Promise.resolve()).then(() => { installEvt = null; installLabel(); }); return; }
+  showCard({ title: ui('iosTitle'), sub: ui('iosSub'), text: ui('iosText'), draw: (g, w, h) => {
+    const R = (c, x, y, ww, hh) => { g.fillStyle = c; g.fillRect(x, y, ww, hh); };
+    R('#0d1526', 0, 0, w, h);
+    // the Share button: a square with an arrow pointing up
+    const sx = w * .2 - 14, sy = h / 2 - 14; g.strokeStyle = '#5aa8e0'; g.lineWidth = 2.5; g.strokeRect(sx, sy + 8, 28, 22);
+    R('#0d1526', sx + 10, sy + 6, 8, 6); R('#5aa8e0', sx + 13, sy - 6, 2.5, 22); g.fillStyle = '#5aa8e0'; g.beginPath(); g.moveTo(sx + 14.2, sy - 10); g.lineTo(sx + 7, sy - 2); g.lineTo(sx + 21.5, sy - 2); g.closePath(); g.fill();
+    // an arrow to the next step
+    R('#f3e7c9', w * .38, h / 2 - 1, w * .2, 2.5); g.fillStyle = '#f3e7c9'; g.beginPath(); g.moveTo(w * .58 + 6, h / 2); g.lineTo(w * .58 - 2, h / 2 - 6); g.lineTo(w * .58 - 2, h / 2 + 6); g.closePath(); g.fill();
+    // "Add to Home Screen": a square with a plus
+    const ax = w * .8 - 14, ay = h / 2 - 14; g.strokeStyle = '#f3e7c9'; g.lineWidth = 2.5; g.strokeRect(ax, ay, 28, 28); R('#f3e7c9', ax + 13, ay + 6, 2.5, 16); R('#f3e7c9', ax + 6, ay + 13, 16, 2.5);
+    g.fillStyle = '#f3e7c9'; g.font = 'bold 9px "Courier New",monospace'; g.textAlign = 'center'; g.fillText('1', w * .2, h - 12); g.fillText('2', w * .8, h - 12); g.textAlign = 'left';
+  } });
+}
 const ui = (k, vars = {}) => t(UI[k]).replace(/\{(\w)\}/g, (m, v) => vars[v] != null ? vars[v] : m);
 function applyText() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = ui(el.dataset.i18n); });
   document.querySelectorAll('.mute').forEach(b => { b.textContent = ui(Music.muted ? 'musicOff' : 'musicOn'); });
   document.querySelectorAll('.lang').forEach(b => { b.textContent = lang === 'en' ? 'Español' : 'English'; b.setAttribute('lang', lang === 'en' ? 'es' : 'en'); });
-  fullLabel();
+  fullLabel(); installLabel();
   $('ctrlHint').textContent = ui(isTouch ? 'ctrlTouch' : 'ctrlDesk');
   if (S) updateWeaponLabel();
 }
@@ -935,6 +984,8 @@ function bindInput() {
   document.addEventListener('mouseup', () => { if (!isTouch) firing = false; });
   let lockHinted = false;   // the first time the mouse is captured, say what happened to the pointer
   document.addEventListener('pointerlockchange', () => { $('pause').hidden = !paused(); if (!locked()) firing = false; else if (!lockHinted) { lockHinted = true; toast(ui('lockHint')); } });
+  $('installBtn').addEventListener('click', e => { e.stopPropagation(); e.currentTarget.blur(); installGame(); });
+  if ('serviceWorker' in navigator && !window.RETRO_PREVIEW && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
   $('swapDesk').addEventListener('click', e => { e.stopPropagation(); e.currentTarget.blur(); switchWeapon(); });
   $('pause').addEventListener('click', () => { const p = view.requestPointerLock(); if (p && p.catch) p.catch(() => {}); });
   document.querySelectorAll('.full, .fsBig').forEach(b => {
