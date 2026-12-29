@@ -118,6 +118,10 @@ const UI = {
   menuNote: { en: 'Leaving a chapter keeps everything you have finished.', es: 'Salir de un capítulo no borra nada de lo que ya terminaste.' },
   toCredits: { en: 'Skip to the credits', es: 'Ir a los créditos' },
   createdBy: { en: 'Created by', es: 'Creado por' },
+  hdOn: { en: 'HD: on', es: 'HD: sí' }, hdOff: { en: 'HD: off', es: 'HD: no' },
+  thanksHead: { en: '¡GRACIAS!', es: '¡GRACIAS!' },
+  thanksText: { en: 'Thank you for remembering. Retrolución is free for everyone, made with love by one artist and his family. If this game meant something to you, grown-ups can help keep it free and growing.', es: 'Gracias por recordar. Retrolución es gratis para todos, hecho con amor por un artista y su familia. Si este juego significó algo para ti, los adultos pueden ayudar a que siga gratis y creciendo.' },
+  supportCta: { en: 'Support the game ♥', es: 'Apoya el juego ♥' }, supportShort: { en: '♥ Support the game', es: '♥ Apoya el juego' }, forGrownups: { en: 'For grown-ups · donations through PayPal', es: 'Para adultos · donaciones por PayPal' },
   play: { en: 'Play', es: 'Jugar' }, newGame: { en: 'New game', es: 'Juego nuevo' }, loadGame: { en: 'Load saved game', es: 'Cargar juego guardado' }, continue: { en: 'Continue', es: 'Continuar' },
   chapters: { en: 'Chapters', es: 'Capítulos' }, back: { en: 'Back', es: 'Volver' }, archive: { en: 'Archive', es: 'Archivo' },
   chapHead: { en: 'CHAPTERS', es: 'CAPÍTULOS' }, archHead: { en: 'ARCHIVE', es: 'ARCHIVO' },
@@ -198,13 +202,28 @@ function installGame() {
     g.fillStyle = '#f3e7c9'; g.font = 'bold 9px "Courier New",monospace'; g.textAlign = 'center'; g.fillText('1', w * .2, h - 12); g.fillText('2', w * .8, h - 12); g.textAlign = 'left';
   } });
 }
+// Support the game: the creator's PayPal donation page. Change it here, in this one place, and every button follows.
+const SUPPORT_URL = 'https://www.paypal.com/donate?token=i4TFJXBXsT9xRd4TWeGdniabrNN-Y-RXCNTeo8Y05q9eWQUljGdVLsaVv3X7iBt6uu3pkFQ2fUWA8tcf';
+// after the credits: a thank-you, and a way for grown-ups to support the game
+function showThanks() {
+  state = 'thanks'; setPlayUI(false);
+  panel(add => {
+    add('h2', '', ui('thanksHead'));
+    add('p', '', ui('thanksText'));
+    // the same pixel button as on the title screen, larger
+    const src = $('supportImg').src;   // the button image, kept hidden on the page (the preview embeds it)
+    const a = add('a', 'supportBig', `<img src="${src}" alt="${ui('supportCta')}">`); a.href = SUPPORT_URL; a.target = '_blank'; a.rel = 'noopener';
+    add('p', 'note', ui('forGrownups'));
+    const b = add('button', 'go alt', ui('toTitle')); b.type = 'button'; b.addEventListener('click', e => { e.stopPropagation(); showTitle(); });
+  });
+}
 const ui = (k, vars = {}) => t(UI[k]).replace(/\{(\w)\}/g, (m, v) => vars[v] != null ? vars[v] : m);
 function applyText() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = ui(el.dataset.i18n); });
   document.querySelectorAll('.mute').forEach(b => { b.textContent = ui(Music.muted ? 'musicOff' : 'musicOn'); });
   document.querySelectorAll('.lang').forEach(b => { b.textContent = lang === 'en' ? 'Español' : 'English'; b.setAttribute('lang', lang === 'en' ? 'es' : 'en'); });
-  fullLabel(); installLabel();
+  fullLabel(); installLabel(); hdLook();
   $('ctrlHint').textContent = ui(isTouch ? 'ctrlTouch' : 'ctrlDesk');
   if (S) updateWeaponLabel();
 }
@@ -244,6 +263,8 @@ const placeYear = ch => ch.year ? `${t(ch.place)}, ${ch.year}` : t(ch.place);
 /* ================= sound effects ================= */
 let AC = null;
 function audio() {
+  // newer iPhones (iOS 17+): play like a video does, so the silent switch doesn't mute the game
+  try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) { }
   if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } }
   if (AC && AC.state !== 'running' && AC.state !== 'closed') { const p = AC.resume(); if (p && p.catch) p.catch(() => {}); }
 }
@@ -513,8 +534,12 @@ function toggleMusic() {
 /* ================= renderer and world ================= */
 let renderer, camera, scene = null, S = null, world = null, wallMats = {};
 let SPR = {}, PICK = {}, FIRE = [];
+// HD mode: the same game, drawn sharper and lit. Retro (the default) draws at a third of the screen's resolution for
+// the chunky 8-bit look; HD draws at full sharpness (the pixel-art textures stay pixel art), bakes the light of torches,
+// lamps and candles into the floors and walls, adds atmosphere (fireflies, embers, rain, haze, smoke) and a light grade.
+let HD = false;
 function resize() {
-  const w = innerWidth, h = innerHeight, s = Math.min(w, h) < 600 ? 2.5 : 3.2;
+  const w = innerWidth, h = innerHeight, s = HD ? 1 / Math.min(devicePixelRatio || 1, 1.5) : (Math.min(w, h) < 600 ? 2.5 : 3.2);
   renderer.setSize(Math.ceil(w / s), Math.ceil(h / s), false);
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
@@ -534,7 +559,91 @@ function clearSpot(x, z, r) {
   for (let d = .1; d <= 1.6; d += .1) for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, nx = x + Math.cos(a) * d, nz = z + Math.sin(a) * d; if (wallFree(nx, nz, r)) return [nx, nz]; }
   return [x, z];
 }
+const LIGHT_KEYS = /^(torch|antorcha|vela|glow|lamp|lampara|farol|quinque|candle|fuego|fire|lantern)/i;
+let lightTex = new Set(), lights = [];
+const skyLum = def => { const h = ((def.sky || {}).top || '#6080a0').replace('#', ''); const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16); return (.3 * (n >> 16) + .59 * ((n >> 8) & 255) + .11 * (n & 255)) / 255; };
+// bake the light: warm pools on the floor and lit walls near each light; at night, the dark away from them
+function hdKeep() {
+  if (!world || world.base) return;
+  world.base = { walls: (world.wallGeos || []).map(geo => Float32Array.from(geo.attributes.color.array)) };
+  if (world.ground) { const c = cv(world.ground.width, world.ground.height); c.getContext('2d').drawImage(world.ground, 0, 0); world.base.ground = c; }
+}
+function hdUnbake() {
+  if (!world || !world.base) return;
+  (world.wallGeos || []).forEach((geo, i) => { geo.attributes.color.array.set(world.base.walls[i]); geo.attributes.color.needsUpdate = true; });
+  if (world.base.ground) { const g = world.ground.getContext('2d'); g.globalCompositeOperation = 'source-over'; g.drawImage(world.base.ground, 0, 0); if (world.floorTex) world.floorTex.needsUpdate = true; }
+}
+function hdBake(def) {
+  if (!HD || !world) return;
+  hdKeep(); hdUnbake();   // always from the unlit originals, so baking twice never doubles the light
+  const night = skyLum(def) < .2, amb = night ? .62 : 1, I = night ? 1.25 : .45;
+  const lightAt = (x, y, z) => { let l = 0; for (const L of lights) { const d = Math.hypot(x - L.x, z - L.z, (y - L.y) * .7); if (d < L.r) { const f = 1 - d / L.r; l += f * f * I; } } return l; };
+  (world.wallGeos || []).forEach(geo => {
+    const p = geo.attributes.position.array, c = geo.attributes.color.array;
+    for (let i = 0; i < c.length; i += 3) { const l = lightAt(p[i], p[i + 1], p[i + 2]), b = c[i];
+      c[i] = Math.min(1.7, b * (amb + l)); c[i + 1] = Math.min(1.6, b * (amb + l * .8)); c[i + 2] = Math.min(1.5, b * (amb + l * .52)); }
+    geo.attributes.color.needsUpdate = true;
+  });
+  const fc = world.ground, g = fc && fc.getContext('2d'), T = 16; if (!g) return;
+  if (night) { g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgba(150,150,190,1)'; g.fillRect(0, 0, fc.width, fc.height); }
+  g.globalCompositeOperation = 'screen';
+  for (const L of lights) { const gr = g.createRadialGradient(L.x * T, L.z * T, 2, L.x * T, L.z * T, L.r * T);
+    gr.addColorStop(0, `rgba(255,190,110,${night ? .5 : .24})`); gr.addColorStop(.45, `rgba(240,150,70,${night ? .2 : .08})`); gr.addColorStop(1, 'rgba(240,140,60,0)');
+    g.fillStyle = gr; g.fillRect((L.x - L.r) * T, (L.z - L.r) * T, L.r * 2 * T, L.r * 2 * T); }
+  g.globalCompositeOperation = 'source-over'; if (world.floorTex) world.floorTex.needsUpdate = true;
+}
+// the atmosphere: small sprites that drift around the player
+const hdFx = { list: [], tex: {} };
+function hdDot(key, draw) { if (!hdFx.tex[key]) { const c = cv(16, 16), g = c.getContext('2d'); draw(g); hdFx.tex[key] = tex(c); } return hdFx.tex[key]; }
+function hdFxStart(def) {
+  hdFx.list = []; if (!HD || !scene) return;
+  const id = def.id || (S && S.id) || '', lum = skyLum(def), add = (kind, n) => { for (let i = 0; i < n; i++) hdFx.list.push(spawnFx(kind, true)); };
+  const soft = (r, g2, b) => g => { const gr = g.createRadialGradient(8, 8, 0, 8, 8, 8); gr.addColorStop(0, `rgba(${r},${g2},${b},1)`); gr.addColorStop(.4, `rgba(${r},${g2},${b},.55)`); gr.addColorStop(1, `rgba(${r},${g2},${b},0)`); g.fillStyle = gr; g.fillRect(0, 0, 16, 16); };
+  hdDot('firefly', soft(220, 255, 140)); hdDot('ember', soft(255, 170, 70)); hdDot('dust', soft(255, 245, 220)); hdDot('smoke', soft(120, 120, 128));
+  hdDot('rain', g => { g.fillStyle = 'rgba(200,215,235,.7)'; g.fillRect(7, 0, 2, 16); });
+  if (/maria/.test(id)) add('rain', 160);
+  if (lum < .15) add('firefly', 36);
+  if (lights.length) add('ember', Math.min(48, lights.length * 6));
+  if (/taino|jayuya|utuado|sanjuan|huelga/.test(id)) add('smoke', 18);
+  if (lum > .34 && !/maria/.test(id)) add('dust', 40);
+}
+function spawnFx(kind, first) {
+  const p = { kind, life: 0, max: 1 }, R = Math.random;
+  const near = (rad) => [player.x + (R() - .5) * rad * 2, player.z + (R() - .5) * rad * 2];
+  if (kind === 'ember' && lights.length) { const L = lights[R() * lights.length | 0]; p.x = L.x + (R() - .5) * .3; p.z = L.z + (R() - .5) * .3; p.y = L.y + .2; p.vy = .5 + R() * .5; p.vx = (R() - .5) * .2; p.vz = (R() - .5) * .2; p.max = 1.4 + R() * 1.4; p.size = .07; }
+  else if (kind === 'firefly') { [p.x, p.z] = near(9); p.y = .3 + R() * 1.4; p.max = 3 + R() * 4; p.size = .09; p.ph = R() * 7; }
+  else if (kind === 'dust') { [p.x, p.z] = near(6); p.y = .2 + R() * 2; p.max = 4 + R() * 4; p.size = .04; p.vx = (R() - .5) * .08; p.vz = (R() - .5) * .08; p.vy = (R() - .5) * .05; }
+  else if (kind === 'rain') { [p.x, p.z] = near(8); p.y = first ? R() * 5 : 5; p.vy = -9 - R() * 3; p.max = 2; p.size = .03; }
+  else if (kind === 'smoke') { [p.x, p.z] = near(12); p.y = .5 + R(); p.vy = .25 + R() * .2; p.vx = .2 + R() * .2; p.vz = (R() - .5) * .1; p.max = 6 + R() * 4; p.size = 1.2 + R() * 1.4; }
+  else { p.x = player.x; p.z = player.z; p.y = -5; p.max = .1; p.size = .01; }
+  if (first) p.life = R() * p.max;
+  const t = hdDot(kind, () => {});
+  p.s = soften(makeSprite(t, kind === 'rain' ? .02 : p.size, kind === 'rain' ? .45 : p.size, p.x, p.z, p.y)); p.s.material.opacity = 0;
+  return p;
+}
+function hdFxTick(dt) {
+  if (!hdFx.list.length) return;
+  const t = performance.now() / 1000;
+  for (let i = 0; i < hdFx.list.length; i++) {
+    const p = hdFx.list[i]; p.life += dt;
+    if (p.life > p.max || Math.hypot(p.x - player.x, p.z - player.z) > 14) { scene.remove(p.s); hdFx.list[i] = spawnFx(p.kind, false); continue; }
+    const k = p.life / p.max, fade = Math.min(1, k * 4, (1 - k) * 4);
+    if (p.kind === 'firefly') { p.x += Math.sin(t * .7 + p.ph) * dt * .3; p.z += Math.cos(t * .6 + p.ph) * dt * .3; p.y += Math.sin(t * 1.3 + p.ph) * dt * .15; p.s.material.opacity = fade * (.4 + .6 * Math.max(0, Math.sin(t * 3 + p.ph))); }
+    else { p.x += (p.vx || 0) * dt; p.y += (p.vy || 0) * dt; p.z += (p.vz || 0) * dt; p.s.material.opacity = fade * (p.kind === 'smoke' ? .22 : p.kind === 'dust' ? .5 : p.kind === 'rain' ? .55 : .9); }
+    if (p.kind === 'rain' && p.y < 0) p.life = p.max + 1;
+    p.s.position.set(p.x, p.y, p.z);
+  }
+}
+// the look: a light grade and a vignette, and the HD buttons' labels
+function hdLook() { document.body.classList.toggle('hd', HD); document.querySelectorAll('.hdBtn').forEach(b => { b.textContent = ui(HD ? 'hdOn' : 'hdOff'); b.setAttribute('aria-pressed', HD ? 'true' : 'false'); }); }
+function toggleHD() {
+  HD = !HD; Save.data.hd = HD; Save.store(); hdLook(); resize();
+  if (state === 'title' && typeof drawTitleArt === 'function') drawTitleArt();
+  hdFx.list.forEach(p => scene && scene.remove(p.s)); hdFx.list = [];
+  if (S && scene && world) { if (HD) { hdBake(S); hdFxStart(S); } else hdUnbake(); }   // all of it at once, even mid-chapter
+}
 function makeSprite(t, w, h, x, z, y = h / 2) {
+  if (lightTex.has(t)) lights.push({ x, z, y, r: Math.max(2.2, Math.min(5, w * 2.2)) });
   if (world && w <= 1 && h >= .85 && h <= 1.3 && y <= h / 2 + .05) [x, z] = clearSpot(x, z, Math.min(.37, w / 2));
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, alphaTest: .5, fog: true }));
   s.scale.set(w, h, 1); s.position.set(x, y, z); scene.add(s); return s;
@@ -657,6 +766,8 @@ function disposeScene() {
   scene = null;
 }
 function buildWorld(def) {
+  if (world) world.base = null;
+  lights = []; lightTex = new Set(); hdFx.list = [];
   disposeScene();
   reseed(def.seed || 1950);
   scene = new THREE.Scene();
@@ -691,7 +802,8 @@ function buildWorld(def) {
       const k = def.map.wallKey(x, y, di, G); (buckets[k] = buckets[k] || []).push([x, y, dx, dz, nh, h]);
     });
   }
-  wallMats = {};
+  wallMats = {}; world.wallGeos = [];
+  for (const k in world.tex) if (LIGHT_KEYS.test(k)) lightTex.add(world.tex[k]);
   for (const k in buckets) {
     const pos = [], uv = [], col = [];
     buckets[k].forEach(([x, y, dx, dz, y0, y1]) => {
@@ -706,7 +818,7 @@ function buildWorld(def) {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     const mat = new THREE.MeshBasicMaterial({ map: world.tex[k], vertexColors: true, side: THREE.DoubleSide, alphaTest: .5 });
-    wallMats[k] = mat; scene.add(new THREE.Mesh(geo, mat));
+    wallMats[k] = mat; scene.add(new THREE.Mesh(geo, mat)); (world.wallGeos = world.wallGeos || []).push(geo);
   }
 
   // ground: one texture, 16 pixels per tile
@@ -721,7 +833,8 @@ function buildWorld(def) {
     world.ring.rotation.x = -Math.PI / 2; world.ring.visible = false; scene.add(world.ring);
     const b = cv(8, 96), bg = b.getContext('2d'), bgr = bg.createLinearGradient(0, 0, 0, 96); bgr.addColorStop(0, 'rgba(255,240,170,0)'); bgr.addColorStop(1, 'rgba(255,230,140,.7)'); bg.fillStyle = bgr; bg.fillRect(1, 0, 6, 96);
     world.beam = soften(makeSprite(tex(b), .45, 4.5, 0, 0, 2.25)); world.beam.visible = false; }
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex(fc) }));
+  world.floorTex = tex(fc);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: world.floorTex }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, H / 2); scene.add(floor);
 
   // sky panorama with mountain ridges
@@ -751,6 +864,7 @@ function buildWorld(def) {
   PICK = { ammo: (def.pickupTex || pickupTex)('ammo', U), health: (def.pickupTex || pickupTex)('health', U) };
   FIRE = [fireTex(), fireTex()];
   if (def.setup) def.setup(api);
+  hdBake(def); hdFxStart(def);
   spawnNpcs();
 }
 
@@ -1007,6 +1121,8 @@ function bindInput() {
   document.addEventListener('mouseup', () => { if (!isTouch) firing = false; });
   let lockHinted = false;   // the first time the mouse is captured, say what happened to the pointer
   document.addEventListener('pointerlockchange', () => { $('pause').hidden = !paused(); if (!locked()) firing = false; else if (!lockHinted) { lockHinted = true; toast(ui('lockHint')); } });
+  document.querySelectorAll('.hdBtn').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); b.blur(); toggleHD(); }));
+  $('supportLink').href = SUPPORT_URL;
   $('installBtn').addEventListener('click', e => { e.stopPropagation(); e.currentTarget.blur(); installGame(); });
   if ('serviceWorker' in navigator && !window.RETRO_PREVIEW && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
   $('swapDesk').addEventListener('click', e => { e.stopPropagation(); e.currentTarget.blur(); switchWeapon(); });
@@ -2193,7 +2309,7 @@ function showHistory() {
       const chapterArt = chapters.filter(q => q.id !== S.id && built(q) && stageDef(q.id).victory && stageDef(q.id).victory.draw).map(q => ({ stage: q.id }));
       const from = V.creditsFrom ? stageDef(V.creditsFrom).victory : V;   // the alternate ending borrows the finale's slideshow and credits
       const list = [...(from.slides || []).filter(q => q && q.src), ...chapterArt];
-      const go = () => { clearTimeout(auto); showSlideshow(list, () => from.credits ? showCredits(from.credits, showTitle) : showChapters()); };
+      const go = () => { clearTimeout(auto); showSlideshow(list, () => from.credits ? showCredits(from.credits, showThanks) : showChapters()); };
       const b = document.createElement('button'); const offer = ready && nx.bonus && !V.creditsFrom; b.className = offer ? 'go alt' : 'go'; b.textContent = (offer ? ui('toCredits') : ui('cont')) + ' ▶'; b.addEventListener('click', go); row.appendChild(b);
       const auto = setTimeout(() => { if (state === 'won' && !offer) go(); }, 30000);
     }
@@ -2244,7 +2360,7 @@ function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (!scene) return;
   { const pz = paused(); if ($('pause').hidden === pz) $('pause').hidden = !pz; }   // paused for any reason: always show "click to play"
-  if (state === 'play' && !paused()) update(dt);
+  if (state === 'play' && !paused()) { update(dt); hdFxTick(dt); }
   camera.position.set(player.x, EYE + (moving && state === 'play' ? Math.sin(bobT * 2) * .015 : 0), player.z);
   camera.rotation.set(0, player.yaw, 0);
   if (S && S.boat && scene) { camera.position.y = EYE + .05 + Math.sin(fireClock * 1.4) * .04; camera.rotation.z = Math.sin(fireClock * 1.1) * .025; }
@@ -2258,7 +2374,9 @@ function boot(opts = {}) {
   Object.assign(S0, opts);
   Save.load();
   lang = Save.data.lang || ((navigator.language || 'en').toLowerCase().startsWith('es') ? 'es' : 'en');
-  renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false }); renderer.setPixelRatio(1);
+  HD = !!Save.data.hd;
+  renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: HD }); renderer.setPixelRatio(1);
+  hdLook();
   camera = new THREE.PerspectiveCamera(72, 1, .05, 300);
   addEventListener('resize', () => { resize(); if (state === 'title') drawTitleArt(); }); resize();
   gctx = $('gun').getContext('2d');
@@ -2312,6 +2430,6 @@ return {
   prelude: p => { PRE = p; },
   stage: (id, factory) => { stages[id] = factory; },
   music: { song, bars, add: o => Object.assign(SONGS, o) },
-  debug: { go: (x, z) => { player.x = x; player.z = z; }, collectAll: () => { chapters.filter(built).forEach(ch => (stageDef(ch.id).npcs || []).forEach(q => { if (q.card) Save.data.cards[`${ch.id}:${q.id}`] = true; })); Save.store(); }, finishAll: ids => { ids.forEach(i => { Save.data.done[i] = true; }); Save.store(); }, get sound() { return { state: AC && AC.state, song: Music.name, playing: !!Music.cur }; }, pauseSound: () => AC && AC.suspend(), breakSound: () => { if (AC) { AC.resume = () => Promise.resolve(); AC.suspend(); } }, get probe() { return { keyW: !!keys.KeyW, paused: paused(), canLock, state, elapsed: +elapsed.toFixed(2) }; }, get weapon() { return [curW().id, player.ammo]; }, get alarms() { return [alarmCount, !!AC]; }, next: () => advanceObjective(), get foes() { return enemies.filter(e => !e.dead).map(e => [e.type, +e.x.toFixed(1), +e.z.toFixed(1), e.hp, !!e.ducked]); }, nostealth: () => { stealthOn = false; }, downTag: tag => enemies.filter(e => e.tag === tag && !e.dead).forEach(e => { e.dead = true; e.sprite.material.map = SPR[e.type].down; kills++; }), heal: () => { player.hp = 100; }, yaw: a => { player.yaw = a; }, get pos() { return [player.x, player.z, objIndex, noticed]; }, get piles() { return [piles.length, swept, pileP, (curObj() || {}).type, piles.map(p => p.p)]; }, get cam() { const f = inFrame(); return [photos, (curObj() || {}).id, f && f.id, (S.photoTargets || []).map(p => p.id + (p.taken ? "*" : "")), (S.photoTargets || []).filter(p => p.air).map(p => [p.x, p.z])]; }, get fleet() { return { stopped, landed, placed, carry, vessels: vessels.map(v => v.state + (v.cfg.noCatch ? '*' : '')).join(','), spots: spots.map(p => (p.placed ? 'P' : '-') + (p.used ? 'u' : '')).join(' ') }; }, win: () => state === 'play' && end('won'), lose: () => state === 'play' && end('dead'), get state() { return state; } }
+  debug: { go: (x, z) => { player.x = x; player.z = z; }, get hd() { return { HD, lights: lights.length, fx: hdFx.list.length, kinds: [...new Set(hdFx.list.map(p => p.kind))], buffer: [$('view').width, $('view').height] }; }, collectAll: () => { chapters.filter(built).forEach(ch => (stageDef(ch.id).npcs || []).forEach(q => { if (q.card) Save.data.cards[`${ch.id}:${q.id}`] = true; })); Save.store(); }, finishAll: ids => { ids.forEach(i => { Save.data.done[i] = true; }); Save.store(); }, get sound() { return { state: AC && AC.state, song: Music.name, playing: !!Music.cur }; }, pauseSound: () => AC && AC.suspend(), breakSound: () => { if (AC) { AC.resume = () => Promise.resolve(); AC.suspend(); } }, get probe() { return { keyW: !!keys.KeyW, paused: paused(), canLock, state, elapsed: +elapsed.toFixed(2) }; }, get weapon() { return [curW().id, player.ammo]; }, get alarms() { return [alarmCount, !!AC]; }, next: () => advanceObjective(), get foes() { return enemies.filter(e => !e.dead).map(e => [e.type, +e.x.toFixed(1), +e.z.toFixed(1), e.hp, !!e.ducked]); }, nostealth: () => { stealthOn = false; }, downTag: tag => enemies.filter(e => e.tag === tag && !e.dead).forEach(e => { e.dead = true; e.sprite.material.map = SPR[e.type].down; kills++; }), heal: () => { player.hp = 100; }, yaw: a => { player.yaw = a; }, get pos() { return [player.x, player.z, objIndex, noticed]; }, get piles() { return [piles.length, swept, pileP, (curObj() || {}).type, piles.map(p => p.p)]; }, get cam() { const f = inFrame(); return [photos, (curObj() || {}).id, f && f.id, (S.photoTargets || []).map(p => p.id + (p.taken ? "*" : "")), (S.photoTargets || []).filter(p => p.air).map(p => [p.x, p.z])]; }, get fleet() { return { stopped, landed, placed, carry, vessels: vessels.map(v => v.state + (v.cfg.noCatch ? '*' : '')).join(','), spots: spots.map(p => (p.placed ? 'P' : '-') + (p.used ? 'u' : '')).join(' ') }; }, win: () => state === 'play' && end('won'), lose: () => state === 'play' && end('dead'), get state() { return state; } }
 };
 })();
