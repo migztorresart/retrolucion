@@ -301,6 +301,27 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 @media (max-width:520px){.siteLine .by{display:block;margin-bottom:4px}.siteLine .dot{display:none}}   /* narrow phones: the name above the link */
 #siteLink{font:bold 14px "Courier New",monospace;letter-spacing:.06em;color:#f3e7c9;text-decoration:none;border-bottom:2px solid #c8372d;padding-bottom:1px}
 #siteLink:hover,#siteLink:focus{color:#fff;border-bottom-color:#f3e7c9}
+
+/* HD mode: the HD button, a light grade on the 3D view, and a soft vignette during play */
+.hdBtn{font:bold 12px "Courier New",monospace;color:var(--ink);background:var(--navy-2);border:2px solid var(--ink);padding:4px 8px;cursor:pointer}
+#menuBox .hdBtn{font-size:inherit;padding:inherit}
+body.hd #view{filter:contrast(1.06) saturate(1.16)}
+#vignette{display:none;position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse at center, rgba(0,0,0,0) 58%, rgba(0,0,0,.38) 100%)}
+body.hd #vignette{display:block}
+
+/* support the game: the button on the title screen, and the thank-you screen's link styled like a game button */
+.supportLine{margin:10px 0 0;text-align:center}
+#supportLink img{image-rendering:pixelated;width:264px;height:auto;display:inline-block}
+#supportLink:hover img,#supportLink:focus img{filter:brightness(1.08)}
+.supportLine .for{display:block;font:11px "Courier New",monospace;color:#f3e7c9;opacity:.75;margin-top:4px}
+#panel a.supportBig{display:inline-block;margin:6px 0 2px}
+#panel a.supportBig img{width:min(396px,80vw);height:auto;image-rendering:pixelated;display:block}
+#panel a.supportBig:hover img{filter:brightness(1.08)}
+@media (max-width:520px){#supportLink img{width:200px}}
+
+#supportLink{font:bold 14px "Courier New",monospace;letter-spacing:.04em;color:#f3e7c9;text-decoration:none;border-bottom:2px solid #c8372d;padding-bottom:1px}
+#supportLink:hover,#supportLink:focus{color:#fff;border-bottom-color:#f3e7c9}
+@media (max-width:520px){.siteLine .dot2{display:none}#supportLink{display:table;margin:8px auto 0}}   /* phones: its own centered line, underline only under the words */
 </style>
 <!-- the icon: the lone star flag. Browser tab, iPhone and Android home screens; opens without browser bars from the home screen -->
 <link rel="icon" href="icons/favicon.ico" sizes="any">
@@ -334,6 +355,7 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
   <canvas id="gun" width="96" height="72"></canvas>
   <canvas id="hat" width="160" height="30" hidden></canvas>
   <button id="swapDesk" type="button" hidden></button>
+  <div id="vignette"></div>
   <div id="bar">
     <div class="stat" id="hpStat"><span data-i18n="health">Health</span><b id="hp">100</b></div>
     <div id="stage"><canvas id="miniFlag" width="30" height="20"></canvas><span id="stageLabel"></span><button class="mute" type="button">Music on</button><button class="lang" type="button">Español</button><button class="full" type="button" hidden>Full screen</button></div>
@@ -362,10 +384,11 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 <div id="menu" hidden><div id="menuBox"><div id="menuTitle"></div>
   <button class="go" id="mResume" type="button"></button><button class="go alt" id="mRestart" type="button"></button>
   <button class="go alt" id="mChapters" type="button"></button><button class="go alt" id="mTitle" type="button"></button>
+  <button class="go alt hdBtn" id="mHD" type="button">HD: off</button>
   <p class="note" id="menuNote"></p></div></div>
 <div id="title" hidden>
   <canvas id="titleArt" width="192" height="108" role="img" aria-label="Sunset over Puerto Rico with a palm tree and a garita"></canvas>
-  <div class="topbtns"><button class="full" type="button" hidden>Full screen</button><button class="lang" type="button">Español</button><button class="mute" type="button">Music on</button></div>
+  <div class="topbtns"><button class="hdBtn" type="button" aria-pressed="false">HD: off</button><button class="full" type="button" hidden>Full screen</button><button class="lang" type="button">Español</button><button class="mute" type="button">Music on</button></div>
   <div class="titleWrap">
     <h1 id="logo" aria-label="Retrolución: Borikén Libre"></h1>
     <div class="titleBottom">
@@ -378,7 +401,8 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
         <button class="go alt" id="installBtn" type="button" hidden>Install the game</button>
       </div>
       <p class="note" id="ctrlHint"></p>
-      <p class="siteLine"><span class="by"><span data-i18n="createdBy">Created by</span> Migz Torres</span><span class="dot"> · </span><a id="siteLink" href="https://www.migztorres.com" target="_blank" rel="noopener">www.migztorres.com</a></p>
+      <p class="siteLine"><span class="by"><span data-i18n="createdBy">Created by</span> Migz Torres</span><span class="dot"> · </span><a id="siteLink" href="https://www.migztorres.com" target="_blank" rel="noopener">www.migztorres.com</a><span class="dot2"> · </span><a id="supportLink" href="#" target="_blank" rel="noopener" data-i18n="supportShort" title="For grown-ups · donations through PayPal">♥ Support the game</a></p>
+      <img id="supportImg" src="icons/support-button.png" alt="" hidden>
     </div>
   </div>
 </div>
@@ -421,64 +445,64 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 
 <!-- engine -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="engine/engine.js?v=202611271859"></script>
-<script src="engine/songs.js?v=202611271859"></script>
+<script src="engine/engine.js?v=202612271906"></script>
+<script src="engine/songs.js?v=202612271906"></script>
 <!-- chapters and stages: add one line per new stage -->
-<script src="stages/chapters.js?v=202611271859"></script>
-<script src="stages/prelude-portrait.js?v=202611271859"></script>
-<script src="stages/prelude.js?v=202611271859"></script>
-<script src="stages/saved/betances-intro.js?v=202611271859"></script>
-<script src="stages/1511-taino/music.js?v=202611271859"></script>
-<script src="stages/1511-taino/portrait.js?v=202611271859"></script>
-<script src="stages/1511-taino/stage.js?v=202611271859"></script>
-<script src="stages/1950-jayuya/portrait.js?v=202611271859"></script>
-<script src="stages/1950-jayuya/stage.js?v=202611271859"></script>
-<script src="stages/1954-washington/portrait.js?v=202611271859"></script>
-<script src="stages/1954-washington/stage.js?v=202611271859"></script>
-<script src="stages/1977-liberty/music.js?v=202611271859"></script>
-<script src="stages/2026-barrio-obrero/music.js?v=202611271859"></script>
-<script src="stages/2026-barrio-obrero/stage.js?v=202611271859"></script>
-<script src="stages/2023-adjuntas/music.js?v=202611271859"></script>
-<script src="stages/2023-adjuntas/portrait.js?v=202611271859"></script>
-<script src="stages/2023-adjuntas/stage.js?v=202611271859"></script>
-<script src="stages/2026-esencia/music.js?v=202611271859"></script>
-<script src="stages/2026-esencia/stage.js?v=202611271859"></script>
-<script src="stages/2026-finca/music.js?v=202611271859"></script>
-<script src="stages/2026-finca/stage.js?v=202611271859"></script>
-<script src="stages/1821-bayamon/music.js?v=202611271859"></script>
-<script src="stages/1821-bayamon/stage.js?v=202611271859"></script>
-<script src="stages/1897-yauco/music.js?v=202611271859"></script>
-<script src="stages/1897-yauco/stage.js?v=202611271859"></script>
-<script src="stages/1999-vieques/music.js?v=202611271859"></script>
-<script src="stages/1999-vieques/stage.js?v=202611271859"></script>
-<script src="stages/2019-verano/music.js?v=202611271859"></script>
-<script src="stages/2019-verano/stage.js?v=202611271859"></script>
-<script src="stages/1934-huelga/stage.js?v=202611271859"></script>
-<script src="stages/2026-loiza/stage.js?v=202611271859"></script>
-<script src="stages/fantasma/stage.js?v=202611271859"></script>
-<script src="stages/libre/stage.js?v=202611271859"></script>
-<script src="stages/bonus-amanecer/stage.js?v=202611271859"></script>
-<script src="stages/bonus-areyto/stage.js?v=202611271859"></script>
-<script src="stages/1868-lares/music.js?v=202611271859"></script>
-<script src="stages/1868-lares/mariana-portrait.js?v=202611271859"></script>
-<script src="stages/1868-lares/stage.js?v=202611271859"></script>
-<script src="stages/1950-utuado/music.js?v=202611271859"></script>
-<script src="stages/1950-utuado/stage.js?v=202611271859"></script>
-<script src="stages/1950-sanjuan/stage.js?v=202611271859"></script>
-<script src="stages/1970-lincoln/music.js?v=202611271859"></script>
-<script src="stages/1970-lincoln/stage.js?v=202611271859"></script>
-<script src="stages/1969-young-lords/music.js?v=202611271859"></script>
-<script src="stages/1969-young-lords/stage.js?v=202611271859"></script>
-<script src="stages/1979-vieques/music.js?v=202611271859"></script>
-<script src="stages/1979-vieques/stage.js?v=202611271859"></script>
-<script src="stages/1977-liberty/portrait.js?v=202611271859"></script>
-<script src="stages/1977-liberty/stage.js?v=202611271859"></script>
-<script src="stages/memoria/albizu-portrait.js?v=202611271859"></script>
-<script src="stages/memoria/maravilla-portrait.js?v=202611271859"></script>
-<script src="stages/memoria/memoria.js?v=202611271859"></script>
-<script src="stages/2017-maria/music.js?v=202611271859"></script>
-<script src="stages/2017-maria/portrait.js?v=202611271859"></script>
-<script src="stages/2017-maria/stage.js?v=202611271859"></script>
+<script src="stages/chapters.js?v=202612271906"></script>
+<script src="stages/prelude-portrait.js?v=202612271906"></script>
+<script src="stages/prelude.js?v=202612271906"></script>
+<script src="stages/saved/betances-intro.js?v=202612271906"></script>
+<script src="stages/1511-taino/music.js?v=202612271906"></script>
+<script src="stages/1511-taino/portrait.js?v=202612271906"></script>
+<script src="stages/1511-taino/stage.js?v=202612271906"></script>
+<script src="stages/1950-jayuya/portrait.js?v=202612271906"></script>
+<script src="stages/1950-jayuya/stage.js?v=202612271906"></script>
+<script src="stages/1954-washington/portrait.js?v=202612271906"></script>
+<script src="stages/1954-washington/stage.js?v=202612271906"></script>
+<script src="stages/1977-liberty/music.js?v=202612271906"></script>
+<script src="stages/2026-barrio-obrero/music.js?v=202612271906"></script>
+<script src="stages/2026-barrio-obrero/stage.js?v=202612271906"></script>
+<script src="stages/2023-adjuntas/music.js?v=202612271906"></script>
+<script src="stages/2023-adjuntas/portrait.js?v=202612271906"></script>
+<script src="stages/2023-adjuntas/stage.js?v=202612271906"></script>
+<script src="stages/2026-esencia/music.js?v=202612271906"></script>
+<script src="stages/2026-esencia/stage.js?v=202612271906"></script>
+<script src="stages/2026-finca/music.js?v=202612271906"></script>
+<script src="stages/2026-finca/stage.js?v=202612271906"></script>
+<script src="stages/1821-bayamon/music.js?v=202612271906"></script>
+<script src="stages/1821-bayamon/stage.js?v=202612271906"></script>
+<script src="stages/1897-yauco/music.js?v=202612271906"></script>
+<script src="stages/1897-yauco/stage.js?v=202612271906"></script>
+<script src="stages/1999-vieques/music.js?v=202612271906"></script>
+<script src="stages/1999-vieques/stage.js?v=202612271906"></script>
+<script src="stages/2019-verano/music.js?v=202612271906"></script>
+<script src="stages/2019-verano/stage.js?v=202612271906"></script>
+<script src="stages/1934-huelga/stage.js?v=202612271906"></script>
+<script src="stages/2026-loiza/stage.js?v=202612271906"></script>
+<script src="stages/fantasma/stage.js?v=202612271906"></script>
+<script src="stages/libre/stage.js?v=202612271906"></script>
+<script src="stages/bonus-amanecer/stage.js?v=202612271906"></script>
+<script src="stages/bonus-areyto/stage.js?v=202612271906"></script>
+<script src="stages/1868-lares/music.js?v=202612271906"></script>
+<script src="stages/1868-lares/mariana-portrait.js?v=202612271906"></script>
+<script src="stages/1868-lares/stage.js?v=202612271906"></script>
+<script src="stages/1950-utuado/music.js?v=202612271906"></script>
+<script src="stages/1950-utuado/stage.js?v=202612271906"></script>
+<script src="stages/1950-sanjuan/stage.js?v=202612271906"></script>
+<script src="stages/1970-lincoln/music.js?v=202612271906"></script>
+<script src="stages/1970-lincoln/stage.js?v=202612271906"></script>
+<script src="stages/1969-young-lords/music.js?v=202612271906"></script>
+<script src="stages/1969-young-lords/stage.js?v=202612271906"></script>
+<script src="stages/1979-vieques/music.js?v=202612271906"></script>
+<script src="stages/1979-vieques/stage.js?v=202612271906"></script>
+<script src="stages/1977-liberty/portrait.js?v=202612271906"></script>
+<script src="stages/1977-liberty/stage.js?v=202612271906"></script>
+<script src="stages/memoria/albizu-portrait.js?v=202612271906"></script>
+<script src="stages/memoria/maravilla-portrait.js?v=202612271906"></script>
+<script src="stages/memoria/memoria.js?v=202612271906"></script>
+<script src="stages/2017-maria/music.js?v=202612271906"></script>
+<script src="stages/2017-maria/portrait.js?v=202612271906"></script>
+<script src="stages/2017-maria/stage.js?v=202612271906"></script>
 <script>Retro.boot({ titleMusic: 'borinquena' });</script>
 <div id="credits" hidden><div id="creditsRoll"></div></div>
 </body>
